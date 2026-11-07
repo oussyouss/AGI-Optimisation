@@ -1,0 +1,54 @@
+{
+  "$schema": "og-skill-graph/v1",
+  "version": 1,
+  "authority": "curated-by-og",
+  "mutationPolicy": "Les modifications exigent une approbation explicite ; la télémétrie ne modifie jamais ce graphe.",
+  "limits": {"maxSkills": 2, "maxAtomicOps": 5, "maxEdges": 12, "maxExpansionDepth": 2},
+  "edgeTypes": ["decomposes_to", "next", "requires", "recovery", "validates_with"],
+  "validators": {
+    "route-recorded": "mission, route et autonomie consignées",
+    "recruitment-approved": "mandat et skills approuvés explicitement",
+    "context-recorded": "ressources L2/L3 et raisons consignées",
+    "packet-contract": "packet borné et validation explicite",
+    "artifact-contract": "tous les champs de retour sont présents",
+    "validation-recorded": "résultat ciblé consigné",
+    "execution-authorized": "reçu, opération, autonomie et chemins vérifiés",
+    "execution-receipt-recorded": "reçu terminé, rollback et validation présents",
+    "feedback-recorded": "coût, résultat et leçon consignés",
+    "memory-delta-recorded": "delta, preuve, budget et conflit mémoire consignés"
+  },
+  "skills": [
+    {"id": "route-and-scope", "owner": "og", "trigger": ["toute mission"], "readBudget": "L0 seulement", "autonomyCeiling": "A0", "goal": "Borner la demande et son autorité avant travail.", "validation": "route consignée"},
+    {"id": "conditional-recruitment", "owner": "og", "trigger": ["expertise spécialisée nécessaire"], "readBudget": "L0 + besoin ciblé", "autonomyCeiling": "A0", "goal": "Proposer un mandat minimal sans l’activer.", "validation": "approbation explicite ou refus consigné"},
+    {"id": "controlled-mutation", "owner": "og", "trigger": ["mutation A1+"], "readBudget": "L0 + surface nommée", "autonomyCeiling": "A3", "goal": "Autoriser, contrôler et tracer une écriture bornée.", "validation": "reçu terminé et validation ciblée"},
+    {"id": "memory-curation", "owner": "og", "trigger": ["mémoire réutilisable validée"], "readBudget": "L0 + L1 + delta ciblé", "autonomyCeiling": "A1", "goal": "Compresser, prouver et récupérer la mémoire sous budget.", "validation": "delta validé et reçu terminé"}
+  ],
+  "atomicOps": [
+    {"id": "classify-intent", "preconditions": ["demande utilisateur présente"], "allowedWriteScope": "none", "validator": "route-recorded"},
+    {"id": "load-l0", "preconditions": ["demande utilisateur présente"], "allowedWriteScope": "none", "validator": "context-recorded"},
+    {"id": "propose-specialist", "preconditions": ["valeur nette démontrée"], "allowedWriteScope": "none", "validator": "recruitment-approved"},
+    {"id": "issue-bounded-packet", "preconditions": ["spécialiste approuvé", "périmètre et plafond définis"], "allowedWriteScope": "none", "validator": "packet-contract"},
+    {"id": "run-targeted-validation", "preconditions": ["artefact ou implémentation disponible"], "allowedWriteScope": "none", "validator": "validation-recorded"},
+    {"id": "authorize-mutation", "preconditions": ["A1 ou supérieur", "opération connue", "périmètre exact"], "allowedWriteScope": "none", "validator": "execution-authorized"},
+    {"id": "apply-governance-change", "preconditions": ["A1 ou supérieur", "changement approuvé", "reçu autorisé"], "allowedWriteScope": "fichiers nommés dans le reçu", "validator": "execution-receipt-recorded"},
+    {"id": "record-execution-receipt", "preconditions": ["mutation terminée", "validation ciblée réussie"], "allowedWriteScope": ".codex/execution-receipts", "validator": "execution-receipt-recorded"},
+    {"id": "record-routing-feedback", "preconditions": ["validation consignée"], "allowedWriteScope": ".codex/memory/missions", "validator": "feedback-recorded"},
+    {"id": "prepare-memory-delta", "preconditions": ["mémoire réutilisable identifiée", "mission et source connues"], "allowedWriteScope": "none", "validator": "memory-delta-recorded"},
+    {"id": "validate-memory-delta", "preconditions": ["delta structuré", "preuve et budget présents"], "allowedWriteScope": "none", "validator": "memory-delta-recorded"},
+    {"id": "apply-memory-delta", "preconditions": ["A1 ou supérieur", "delta validé", "reçu autorisé"], "allowedWriteScope": ".codex/memory", "validator": "execution-receipt-recorded"}
+  ],
+  "edges": [
+    {"from": "route-and-scope", "to": "classify-intent", "type": "decomposes_to"},
+    {"from": "route-and-scope", "to": "load-l0", "type": "decomposes_to"},
+    {"from": "route-and-scope", "to": "propose-specialist", "type": "next"},
+    {"from": "conditional-recruitment", "to": "issue-bounded-packet", "type": "next"},
+    {"from": "controlled-mutation", "to": "authorize-mutation", "type": "decomposes_to"},
+    {"from": "authorize-mutation", "to": "apply-governance-change", "type": "next"},
+    {"from": "apply-governance-change", "to": "run-targeted-validation", "type": "requires"},
+    {"from": "run-targeted-validation", "to": "record-execution-receipt", "type": "next"},
+    {"from": "run-targeted-validation", "to": "record-routing-feedback", "type": "next"},
+    {"from": "route-and-scope", "to": "prepare-memory-delta", "type": "next"},
+    {"from": "prepare-memory-delta", "to": "validate-memory-delta", "type": "next"},
+    {"from": "validate-memory-delta", "to": "apply-memory-delta", "type": "next"}
+  ]
+}

@@ -1,0 +1,39 @@
+name: Version de test OG
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Vérifier la version et le socle
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          test "$GITHUB_REF_NAME" = "v$version"
+          npm run agents:test
+          node benchmarks/context.mjs
+      - name: Préparer les archives
+        run: |
+          npm pack --silent
+          (cd skills && zip -q -r ../og-skill.zip og)
+      - name: Publier la préversion
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" og-reusable-template-*.tgz og-skill.zip \
+            --verify-tag --prerelease --title "OG $GITHUB_REF_NAME" --notes-file CHANGELOG.md

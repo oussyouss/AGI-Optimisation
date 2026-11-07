@@ -1,0 +1,9 @@
+{
+  "mission_id": "<id>",
+  "skill": "route-and-scope",
+  "atomic_ops": [],
+  "retrieval_keys": [],
+  "autonomy": "A0",
+  "validation": "<validation attendue>",
+  "recovery": null
+}

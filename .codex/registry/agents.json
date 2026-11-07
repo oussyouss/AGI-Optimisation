@@ -1,0 +1,24 @@
+{
+  "$schema": "og-agent-registry/v2",
+  "routingPolicy": "og-proposes-user-approves",
+  "defaultAutonomy": "A0",
+  "agents": [
+    {
+      "id": "og",
+      "kind": "system",
+      "prompt": ".agents/og-ceo.md",
+      "status": "active",
+      "readCeiling": "L0 + contexte ciblé",
+      "maxAutonomy": "A3",
+      "validation": "validation de mission"
+    }
+  ],
+  "specialistTemplate": {
+    "prompt": ".agents/agent-charter-template.md",
+    "activation": "approbation explicite utilisateur ou administrateur requise",
+    "readCeiling": "L0 + deux ressources ciblées",
+    "maxAutonomy": "A2",
+    "maxSkills": 2,
+    "requiredFields": ["objective", "scope", "skills", "autonomy", "validation", "budget"]
+  }
+}

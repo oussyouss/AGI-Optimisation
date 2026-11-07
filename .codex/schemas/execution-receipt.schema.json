@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OG execution receipt",
+  "type": "object",
+  "required": ["version", "phase", "mission_id", "atomic_op_id", "authority_level", "issued_by", "allowed_write_scope", "preconditions", "input_hash", "rollback_ref", "validator", "tool_receipt"],
+  "properties": {
+    "version": {"const": 1},
+    "phase": {"enum": ["authorized", "completed"]},
+    "mission_id": {"type": "string", "minLength": 1},
+    "atomic_op_id": {"type": "string", "minLength": 1},
+    "authority_level": {"enum": ["A1", "A2", "A3"]},
+    "issued_by": {"const": "og"},
+    "allowed_write_scope": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "planned_touched_paths": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "actual_touched_paths": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "preconditions": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "input_hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "approval_ref": {"type": ["string", "null"]},
+    "backup_ref": {"type": ["string", "null"]},
+    "rollback_ref": {"type": "string", "minLength": 1},
+    "validator": {"type": "object", "required": ["id", "status"], "properties": {"id": {"type": "string"}, "status": {"enum": ["pending", "pass", "fail"]}}},
+    "tool_receipt": {"type": "object", "required": ["tool"], "properties": {"tool": {"type": "string", "minLength": 1}, "result_hash": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}}}
+  },
+  "allOf": [
+    {"if": {"properties": {"phase": {"const": "authorized"}}}, "then": {"required": ["planned_touched_paths"]}},
+    {"if": {"properties": {"phase": {"const": "completed"}}}, "then": {"required": ["actual_touched_paths"]}}
+  ]
+}

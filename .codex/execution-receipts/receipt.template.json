@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "phase": "authorized",
+  "mission_id": "<mission-id>",
+  "atomic_op_id": "apply-governance-change",
+  "authority_level": "A1",
+  "issued_by": "og",
+  "allowed_write_scope": ["<chemin-relatif-exact>"],
+  "planned_touched_paths": ["<chemin-relatif-exact>"],
+  "preconditions": ["A1 ou supérieur", "changement approuvé", "reçu autorisé"],
+  "input_hash": "<sha256-minuscule-de-l-entree>",
+  "approval_ref": null,
+  "backup_ref": null,
+  "rollback_ref": "<reference-de-retour-arriere>",
+  "validator": {"id": "execution-receipt-recorded", "status": "pending"},
+  "tool_receipt": {"tool": "<outil-prevu>", "result_hash": null}
+}

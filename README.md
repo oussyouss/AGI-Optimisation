@@ -1,2 +1,99 @@
 # AGI-Optimisation
-Socle OG pour Codex et agents IA. Missions, mémoire L0/L1/L3 et mises à jour versionnées.
+
+AGI-Optimisation distribue **OG**, un socle de travail pour agents IA. OG aide à cadrer une mission, reprendre le travail déjà engagé et charger la mémoire utile à la demande. Il s’installe dans le dossier du projet. Chaque projet possède sa propre mission, ses décisions et son historique.
+
+| Couche | Rôle |
+| --- | --- |
+| L0 | Invariants du projet et pointeurs de démarrage. |
+| L1 | État de la mission active, décisions, preuves et prochain jalon. |
+| L2 | Documents sources consultés selon le besoin. |
+| L3 | Faits et leçons durables récupérés par clé ou par tag. |
+
+## Installer OG
+
+Ouvrir les [versions GitHub](https://github.com/oussyouss/AGI-Optimisation/releases) et télécharger le paquet CLI `og-reusable-template-<version>.tgz` de la préversion voulue. Si le paquet n’est pas encore disponible, construire l’archive depuis le dépôt avec `npm pack`. Le CLI a été vérifié avec Node.js 24 et s’installe localement avec npm.
+
+```powershell
+npm install -g ".\og-reusable-template-0.2.1.tgz"
+og --version
+```
+
+### Codex
+
+Installer le CLI, puis copier le skill dans le répertoire utilisateur pour le rendre disponible à tous les projets. [Documentation Codex sur les skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
+
+```powershell
+$ogSkill = Join-Path $env:USERPROFILE '.agents\skills\og'
+New-Item -ItemType Directory -Path $ogSkill -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path (og skill-path) 'SKILL.md') -Destination $ogSkill
+```
+
+Sous macOS ou Linux, le dossier utilisateur correspondant est `~/.agents/skills/og/`. Copier `SKILL.md` depuis le dossier affiché par `og skill-path`. Dans Codex, ouvrir un chat dans le dossier cible, puis appeler `$og`. Si le skill n’apparaît pas, redémarrer Codex.
+
+> $og, aide-moi à préparer la mission de ce projet. Demande-moi ce qui manque sur le résultat attendu, les livrables, les contraintes et le critère de réussite. Puis montre-moi le plan d’installation.
+
+Le responsable peut rédiger le brief dans le chat, fournir un Markdown existant ou éditer directement `MISSION.md` dans le projet. Pour un projet en cours, préciser l’état du travail et le prochain jalon.
+
+### ChatGPT et GPT personnalisé
+
+Dans un espace ChatGPT qui autorise l’import de skills, télécharger `og-skill.zip`. Ouvrir **Plugins → Skills → Créer → Importer depuis l’ordinateur**. Une fois le skill disponible, demander à OG de préparer la mission et de générer les commandes. Exécuter les commandes dans le terminal de la machine qui héberge le projet, ou les faire exécuter par Codex ouvert sur ce dossier. [Skills dans ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)
+
+Dans un GPT personnalisé modifiable, reprendre le corps de [SKILL.md](skills/og/SKILL.md) dans le champ **Instructions**. Ajouter le brief du projet en connaissance si nécessaire, puis vérifier les réponses en mode aperçu. Ce parcours sert à préparer la mission et les commandes à lancer localement. [Édition d’un GPT](https://help.openai.com/en/articles/8554397-creating-and-editing-gpts)
+
+### Autre agent
+
+Pour un agent compatible avec le format Agent Skills, copier le dossier `skills/og/` dans son répertoire de skills selon sa documentation. Dans un assistant qui accepte des instructions Markdown, utiliser le corps de `SKILL.md` comme consigne. Pour exécuter OG, l’agent doit disposer d’un terminal avec Node.js et d’un accès en écriture au dossier cible. À défaut, utiliser le terminal local.
+
+## Choisir la commande
+
+| Commande | Situation | Résultat |
+| --- | --- | --- |
+| `og init` | Nouveau dossier ou dossier vide | Installe le socle et le brief dans `MISSION.md`. |
+| `og adopt` | Projet existant sans OG | Ajoute le socle et un bloc OG dans `AGENTS.md`, en conservant les instructions et fichiers du projet. |
+| `og sync` | Projet déjà équipé | Met à jour les fichiers gérés d’après la version installée. Les données métier, les agents autorisés et la mémoire du projet sont préservés. |
+
+### Prévisualiser
+
+La simulation est le mode par défaut. Le résultat indique la version, les créations, les remplacements, les personnalisations conservées et les conflits. `--mission` pointe vers un brief Markdown lorsque `MISSION.md` n’existe pas encore dans la cible.
+
+```powershell
+og init  --target "C:\Projets\Nouveau" --mission "C:\Brouillons\mission.md" --dry-run
+og adopt --target "C:\Projets\Existant" --dry-run
+og sync  --target "C:\Projets\Equipe" --dry-run
+```
+
+Si tu travailles depuis le dépôt source, tu peux remplacer `og` par `node scripts/og.mjs` ou `npm run og --`.
+
+### Appliquer
+
+Après lecture du plan, relancer la commande avec `--apply`. Exemple pour un projet déjà équipé.
+
+```powershell
+og sync --target "C:\Projets\Equipe" --apply
+```
+
+En cas de conflit, comparer la copie locale et le fichier entrant. Pour un `AGENTS.md` avec un bloc OG, placer les règles métier hors de ce bloc. Pour un autre fichier géré, isoler les instructions métier dans un fichier de projet et remettre la partie gérée à la version de référence ou à la version entrante. Relancer ensuite la simulation. Une différence de schéma mémoire nécessite une migration dédiée.
+
+OG sauvegarde les fichiers remplacés sous `.og-backups/` et produit un reçu dans `.codex/execution-receipts/`. En cas d’échec de la validation, OG rétablit les fichiers remplacés et retire les créations de l’opération. Après une première installation, ouvrir un nouveau chat dans le projet pour charger ses instructions. Pour vérifier localement le socle, lancer `node scripts/check-governance.mjs` depuis la racine du projet.
+
+## Versions et retours des testeurs
+
+Pour adopter une mise à jour, installer le nouveau paquet, rafraîchir le skill depuis `og skill-path`, puis lancer `og sync --dry-run` et `og sync --apply` avec la cible du projet. Les projets issus du modèle 0.1.0 peuvent passer par le même parcours.
+
+Pour préparer une version, augmenter la version dans `package.json`, mettre à jour le [journal des changements](CHANGELOG.md), exécuter `npm run agents:test` et `node benchmarks/context.mjs`, puis pousser un tag Git `vX.Y.Z` correspondant au numéro du paquet. Le workflow de publication teste le socle et dépose les archives CLI et skill sur la préversion GitHub. Pour un retour, ouvrir une issue avec la version d’OG, la commande, le résultat attendu et un exemple sans données métier. [Gérer les versions sur GitHub](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+## Réduction des tokens et score d’efficacité
+
+Le benchmark compare, sur **trois scénarios synthétiques**, un contexte qui charge les **12 capsules L3 actives** et un contexte qui récupère les **3 capsules utiles** à chaque scénario. Les deux variantes utilisent le même L0, le même L1 de mission et un budget identique de 1 500 tokens estimés. Le compteur OG estime les tokens à partir de la longueur du texte.
+
+| Scénario | Chargement large | Recherche ciblée |
+| --- | ---: | ---: |
+| Livraison | 1 016 | 414 |
+| Maintenance | 1 016 | 415 |
+| Adoption | 1 016 | 412 |
+
+**Réduction moyenne estimée de 59,3 %** sur le contexte assemblé. Formule `100 × (1 − contexte ciblé / contexte large)`.
+
+**Score d’efficacité du contexte de 77,5 % à 100 %** sur ces trois cas. Le score sur 100 attribue 40 points à la couverture des capsules utiles, 30 à la précision de la sélection L3, 20 au respect du budget et 10 au maintien de L0/L1 avec exclusion des éléments conflictuels ou hors mission. Le score décrit les informations fournies à l’agent dans ce benchmark. Les clés utiles sont connues à l’avance.
+
+Reproduire la mesure depuis le dépôt avec `node benchmarks/context.mjs`. Pour estimer un gain en mission réelle, faire exécuter les mêmes tâches avec le même modèle et les mêmes outils, avec et sans OG, en partant de conversations neuves. Comparer les tokens d’entrée et le total consommé, puis évaluer les livrables à l’aveugle selon un barème fixé à l’avance. Par exemple, attribuer 40 points au résultat métier, 25 aux validations, 20 à l’intégrité des données et 15 à la traçabilité. Publier les scores des deux variantes avec la taille de l’échantillon et les éventuels échecs.

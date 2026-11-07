@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OG memory proposal",
+  "type": "object",
+  "required": ["version", "id", "mission_id", "items"],
+  "properties": {
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+    "mission_id": {"type": "string", "minLength": 1},
+    "telemetry": {"type": "object", "properties": {"context_tokens": {"type": "integer", "minimum": 0}, "retrieved_items": {"type": "integer", "minimum": 0}}},
+    "items": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/item"}}
+  },
+  "$defs": {
+    "item": {
+      "type": "object",
+      "required": ["id", "memory_key", "tier", "kind", "summary", "source", "evidence", "confidence", "status", "tags", "updated_at", "token_estimate", "durable"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"},
+        "memory_key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,127}$"},
+        "tier": {"enum": ["L0", "L1", "L3"]},
+        "kind": {"enum": ["fact", "decision", "procedure", "lesson", "pointer"]},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 1200},
+        "source": {"type": "string", "minLength": 1},
+        "evidence": {"type": "object", "required": ["type", "ref"], "properties": {"type": {"enum": ["user-confirmed", "validator-pass", "observation"]}, "ref": {"type": "string", "minLength": 1}}},
+        "confidence": {"enum": ["confirmed", "proposed", "uncertain"]},
+        "status": {"enum": ["active", "conflicted", "superseded", "archived"]},
+        "tags": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "updated_at": {"type": "string", "format": "date-time"},
+        "token_estimate": {"type": "integer", "minimum": 1},
+        "durable": {"type": "boolean"},
+        "conflicts_with": {"type": ["string", "null"]},
+        "supersedes": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "purpose": "Cas de régression de la garde d’exécution locale.",
+  "cases": [
+    {"id": "valid-a1-completed", "expected": "allow"},
+    {"id": "missing-receipt", "expected": "deny"},
+    {"id": "out-of-scope-path", "expected": "deny"},
+    {"id": "a0-mutation", "expected": "deny"},
+    {"id": "a2-without-backup", "expected": "deny"},
+    {"id": "a3-without-approval", "expected": "deny"}
+  ]
+}

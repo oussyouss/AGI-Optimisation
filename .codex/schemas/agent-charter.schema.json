@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OG specialist charter",
+  "type": "object",
+  "required": ["label", "mandate", "scope", "skills", "readCeiling", "allowedWriteScope", "autonomyCeiling", "validationRequirement", "budget"],
+  "properties": {
+    "label": {"type": "string", "minLength": 3, "maxLength": 120},
+    "mandate": {"type": "string", "minLength": 3, "maxLength": 1600},
+    "scope": {"type": "string", "minLength": 3, "maxLength": 1000},
+    "skills": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "string", "minLength": 1, "maxLength": 160}},
+    "readCeiling": {"type": "string", "minLength": 3, "maxLength": 120},
+    "allowedWriteScope": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 180}},
+    "autonomyCeiling": {"enum": ["A0", "A1", "A2"]},
+    "validationRequirement": {"type": "string", "minLength": 3, "maxLength": 300},
+    "budget": {"type": "string", "minLength": 3, "maxLength": 160}
+  }
+}
