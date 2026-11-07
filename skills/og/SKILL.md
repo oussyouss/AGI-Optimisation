@@ -19,4 +19,6 @@ Présenter le brief dans le chat afin que le responsable puisse le corriger, ou 
 
 ## Exécuter
 
+Relayer les avis du contrôle de version lorsqu’ils signalent un CLI plus récent, un écart dans le skill ou un accès GitHub indisponible. L’installation d’un nouveau paquet et le remplacement du skill utilisateur sont des opérations distinctes de la mise à jour de `gouvernance/`.
+
 Lancer d’abord `og <init|adopt|sync> --target <racine> --dry-run` avec `--mission <brief.md>` si nécessaire. Présenter les changements pertinents et appliquer avec `--apply` si la demande autorise déjà l’installation ou la mise à jour. En cas de conflit, résoudre les fichiers signalés avec le responsable, puis relancer l’aperçu. Après installation, indiquer `gouvernance/MISSION.md`. Ouvrir un nouveau chat depuis `gouvernance/` pour charger automatiquement ses instructions OG, ou appeler `$og` depuis la racine de l’espace.

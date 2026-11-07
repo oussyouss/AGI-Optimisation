@@ -42,6 +42,7 @@ export const TEMPLATE_FILES = Object.freeze([
   'scripts/template-manifest.mjs',
   'scripts/template-clone.mjs',
   'scripts/og.mjs',
+  'scripts/og-update-check.mjs',
   'scripts/og-sync.mjs',
   'scripts/og-legacy-v0.1.json',
   'skills/og/SKILL.md',
@@ -65,7 +66,7 @@ export const WORKSPACE_SEEDS = Object.freeze([
   '.codex/telemetry/mission-events.jsonl'
 ]);
 export const WORKSPACE_FILES = Object.freeze(TEMPLATE_FILES.filter((file) =>
-  !['README.md', 'package.json', 'scripts/og.mjs', 'scripts/og-sync.mjs', 'scripts/og-legacy-v0.1.json', 'scripts/template-clone.mjs'].includes(file) &&
+  !['README.md', 'package.json', 'scripts/og.mjs', 'scripts/og-update-check.mjs', 'scripts/og-sync.mjs', 'scripts/og-legacy-v0.1.json', 'scripts/template-clone.mjs'].includes(file) &&
   !file.startsWith('tests/') && !file.startsWith('skills/')));
 export const CORE_FILES = Object.freeze(WORKSPACE_FILES.filter((file) =>
   file !== INSTANCE_FILE && !WORKSPACE_SEEDS.includes(file)));

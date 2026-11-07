@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { applyWorkspace, planWorkspace } from './og-sync.mjs';
+import { checkForUpdates } from './og-update-check.mjs';
 import { sourceIsBlank } from './template-clone.mjs';
 
 const source = fileURLToPath(new URL('..', import.meta.url));
@@ -16,6 +17,7 @@ const usage = `OG ${version}
 
 Simulation par défaut. Utiliser --apply pour exécuter le plan.
 Les chemins du plan sont relatifs à gouvernance/. Placer le code dans projet/.
+Ajouter --no-update-check pour désactiver la vérification GitHub et du skill.
 Lancer la commande depuis le socle source ou depuis le paquet OG installé.`;
 
 function parseArgs([mode, ...flags]) {
@@ -25,14 +27,14 @@ function parseArgs([mode, ...flags]) {
     const flag = flags[index];
     if (seen.has(flag)) throw new Error(`Option répétée : ${flag}`);
     seen.add(flag);
-    if (flag === '--apply' || flag === '--dry-run') continue;
+    if (['--apply', '--dry-run', '--no-update-check'].includes(flag)) continue;
     if (!['--target', '--mission'].includes(flag) || !flags[index + 1] || flags[index + 1].startsWith('--')) {
       throw new Error(`Option invalide ou sans valeur : ${flag}`);
     }
     args[flag === '--target' ? 'target' : 'instructions'] = flags[++index];
   }
   if (seen.has('--apply') && seen.has('--dry-run')) throw new Error('Choisir --dry-run ou --apply.');
-  return { ...args, apply: seen.has('--apply') };
+  return { ...args, apply: seen.has('--apply'), checkUpdates: !seen.has('--no-update-check') };
 }
 
 try {
@@ -50,6 +52,7 @@ try {
     const args = parseArgs(flags);
     const plan = planWorkspace({ ...args, source });
     const { mode, workspace, destination, migrating, fromVersion, version, creates, replaces, kept, conflicts } = plan;
+    if (args.checkUpdates) await checkForUpdates({ source, version });
     console.log(JSON.stringify({ mode, target: workspace, governance: destination, migrating, fromVersion, version, creates, replaces, kept, conflicts }, null, 2));
     if (conflicts.length) process.exitCode = 1;
     else if (args.apply) console.log(JSON.stringify(applyWorkspace(plan), null, 2));

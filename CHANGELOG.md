@@ -1,5 +1,10 @@
 # Historique des versions
 
+## 0.3.1
+
+- Contrôle en lecture de la version du CLI et du skill à chaque `og init`, `og adopt` et `og sync`.
+- Comparaison avec le skill livré localement lorsque le contrôle GitHub est indisponible.
+
 ## 0.3.0
 
 - Installation, adoption et synchronisation dans `gouvernance/`, à côté du code métier placé dans `projet/`.

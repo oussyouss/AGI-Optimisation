@@ -25,7 +25,7 @@ MonEspace/                   cible de --target
 Ouvrir les [versions GitHub](https://github.com/oussyouss/AGI-Optimisation/releases) et télécharger le paquet CLI `og-reusable-template-<version>.tgz` de la préversion voulue. Si le paquet n’est pas encore disponible, construire l’archive depuis le dépôt avec `npm pack`. Le CLI a été vérifié avec Node.js 24 et s’installe localement avec npm.
 
 ```powershell
-npm install -g ".\og-reusable-template-0.3.0.tgz"
+npm install -g ".\og-reusable-template-0.3.1.tgz"
 og --version
 ```
 
@@ -92,6 +92,10 @@ OG sauvegarde les fichiers remplacés sous `gouvernance/.og-backups/` et produit
 Lancer `og sync --dry-run` sur la racine qui contient l’ancienne installation. Avec `--apply`, OG copie la mission, la mémoire, les mandats approuvés et l’historique pris en charge dans un dossier `gouvernance/` vide. L’ancienne copie reste à la racine et sert de sauvegarde. Pour les prochaines sessions, utiliser la mission et les outils de `gouvernance/`. Le responsable peut ranger séparément son code dans `projet/`.
 
 ## Versions et retours des testeurs
+
+À chaque lancement valide de `og init`, `og adopt` ou `og sync`, le CLI compare sa version et le `SKILL.md` de `~/.agents/skills/og/` aux fichiers de la branche `main` sur GitHub. Les avis s’affichent sur la sortie d’erreur et le plan JSON reste sur la sortie standard. Un écart dans le skill peut aussi correspondre à une personnalisation locale. Examiner l’écart avant de remplacer le fichier.
+
+Pour le dépôt privé, utiliser un compte déjà connecté via `gh auth login` ou fournir un jeton d’accès en lecture dans `GH_TOKEN` ou `GITHUB_TOKEN`. Lorsque le réseau ou l’accès GitHub manque, OG compare le skill utilisateur à celui livré avec le CLI et poursuit la commande. Ajouter `--no-update-check` pour omettre entièrement ce contrôle. [Accès GitHub au contenu du dépôt](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
 Pour adopter une mise à jour, installer le nouveau paquet, rafraîchir le skill depuis `og skill-path`, puis lancer `og sync --dry-run` et `og sync --apply` avec la cible du projet. Les projets issus du modèle 0.1.0 peuvent passer par le même parcours.
 

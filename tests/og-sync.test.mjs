@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyWorkspace, planWorkspace } from '../scripts/og-sync.mjs';
 import { executeClone, inside, planClone } from '../scripts/template-clone.mjs';
 import { TEMPLATE_FILES } from '../scripts/template-manifest.mjs';
@@ -19,6 +19,29 @@ const put = (root, file, text) => {
 };
 const read = (root, file) => readFileSync(path.join(root, file), 'utf8');
 const run = (...args) => spawnSync(process.execPath, [path.join(source, 'scripts/og.mjs'), ...args], { encoding: 'utf8' });
+
+function runWithUpdateFeed(root, { version, skill, status = 200 }, ...args) {
+  const home = path.join(root, 'user-home');
+  const mock = 'mock-github.mjs';
+  put(root, mock, `
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(input);
+      const base = '/repos/oussyouss/AGI-Optimisation/contents/';
+      if (url.origin !== 'https://api.github.com' || !url.pathname.startsWith(base) ||
+          url.search !== '?ref=main' || options.headers.Authorization !== 'Bearer test-token' ||
+          options.redirect !== 'error' || !(options.signal instanceof AbortSignal)) {
+        throw new Error('Requête de mise à jour inattendue');
+      }
+      if (${status} !== 200) return new Response('fixture', { status: ${status} });
+      if (url.pathname === base + 'package.json') return new Response(${JSON.stringify(JSON.stringify({ version }))});
+      if (url.pathname === base + 'skills/og/SKILL.md') return new Response(${JSON.stringify(skill)});
+      throw new Error('Fichier distant inattendu');
+    };
+  `);
+  return spawnSync(process.execPath, [
+    '--import', pathToFileURL(path.join(root, mock)).href, path.join(source, 'scripts/og.mjs'), ...args
+  ], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home, GH_TOKEN: 'test-token' } });
+}
 
 function fixture(t) {
   const temporary = path.resolve(tmpdir());
@@ -51,7 +74,7 @@ function nextRelease(root) {
 
 test('CLI previews a new project, installs its mission and writes a completed receipt', (t) => {
   const { target, governance, instructions } = fixture(t);
-  const args = ['init', '--target', target, '--mission', instructions];
+  const args = ['init', '--target', target, '--mission', instructions, '--no-update-check'];
   const preview = run(...args);
   assert.equal(preview.status, 0, preview.stderr);
   assert.ok(JSON.parse(preview.stdout).creates.includes('MISSION.md'));
@@ -68,6 +91,59 @@ test('CLI previews a new project, installs its mission and writes a completed re
   assert.equal(receipt.phase, 'completed');
   assert.deepEqual(receipt.actual_touched_paths.sort(), receipt.planned_touched_paths.sort());
   assert.equal(receipt.validator.status, 'pass');
+});
+
+test('reports CLI and skill updates on init, adopt and sync with a clean JSON preview', (t) => {
+  const { root, target, instructions, plan } = fixture(t);
+  const installed = 'user-home/.agents/skills/og/SKILL.md';
+  const previous = '# Skill utilisateur actuel\n';
+  put(root, installed, previous);
+  const upstream = { version: '10.2.0', skill: '# Skill GitHub plus récent\n' };
+  const runMode = (mode, ...args) => {
+    const result = runWithUpdateFeed(root, upstream, mode, '--target', target, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).mode, mode);
+    assert.match(result.stderr, /Version 10\.2\.0 disponible sur GitHub/);
+    assert.match(result.stderr, /skill installé diffère de la copie sur GitHub/);
+    assert.doesNotMatch(result.stderr, /test-token/);
+  };
+  runMode('init', '--mission', instructions);
+  assert.equal(existsSync(target), false);
+  put(target, 'projet/main.txt', 'Code métier');
+  runMode('adopt', '--mission', instructions);
+  applyWorkspace(plan('adopt', { instructions }));
+  runMode('sync');
+  assert.equal(read(root, installed), previous);
+  assert.equal(read(target, 'projet/main.txt'), 'Code métier');
+});
+
+test('checks the skill at the same version and supports opting out', (t) => {
+  const { root, target, instructions } = fixture(t);
+  put(root, 'user-home/.agents/skills/og/SKILL.md', '# Skill local\n');
+  const version = JSON.parse(read(source, 'package.json')).version;
+  const upstream = { version, skill: '# Skill publié avec la même version\n' };
+  const args = ['init', '--target', target, '--mission', instructions];
+  const result = runWithUpdateFeed(root, upstream, ...args);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /skill installé diffère de la copie sur GitHub/);
+  assert.doesNotMatch(result.stderr, /disponible sur GitHub/);
+  const offline = runWithUpdateFeed(root, upstream, ...args, '--no-update-check');
+  assert.equal(offline.status, 0, offline.stderr);
+  assert.equal(offline.stderr, '');
+  assert.equal(existsSync(target), false);
+});
+
+test('continues applying an installation when GitHub access is denied', (t) => {
+  const { root, target, governance, instructions } = fixture(t);
+  const installed = 'user-home/.agents/skills/og/SKILL.md';
+  put(root, installed, '# Skill local à conserver\n');
+  const result = runWithUpdateFeed(root, { status: 404 }, 'init', '--target', target, '--mission', instructions, '--apply');
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Contrôle GitHub indisponible/);
+  assert.match(result.stderr, /skill installé diffère de la copie livrée avec le CLI/);
+  assert.doesNotMatch(result.stderr, /test-token/);
+  assert.equal(JSON.parse(read(governance, instance)).layout, 'gouvernance-v1');
+  assert.equal(read(root, installed), '# Skill local à conserver\n');
 });
 
 test('adopts an existing project and refreshes only the OG block on a later release', (t) => {
