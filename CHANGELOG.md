@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.3.0
+
+- Installation, adoption et synchronisation dans `gouvernance/`, à côté du code métier placé dans `projet/`.
+- Migration par copie des espaces OG historiques, avec conservation de la mission, de la mémoire et des reçus.
+- Refus des cibles et liens qui redirigent une écriture vers le code métier.
+
 ## 0.2.1
 
 - Guide de démarrage pour Codex, ChatGPT et les autres agents.

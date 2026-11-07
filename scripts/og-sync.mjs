@@ -7,6 +7,12 @@ import { assertNoSymlink, executeClone, inside, sourceIsBlank } from './template
 import { CORE_FILES, INSTANCE_FILE, OG_END, OG_START, WORKSPACE_SEEDS, ogInstructions } from './template-manifest.mjs';
 
 const MISSION = 'MISSION.md';
+const GOVERNANCE = 'gouvernance';
+const PROJECT = 'projet';
+const LEGACY_STATE = [
+  '.codex/memory', '.codex/registry', '.codex/execution-receipts',
+  '.codex/telemetry', '.codex/metrics', '.codex/workflows'
+];
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const json = (data) => Buffer.from(`${JSON.stringify(data, null, 2)}\n`);
 const textHash = (data) => sha(data.toString('utf8').replaceAll('\r\n', '\n'));
@@ -36,6 +42,34 @@ function directoryAt(directory) {
   } catch (error) {
     if (error.code === 'ENOENT') return null;
     throw error;
+  }
+}
+
+function workspacePath(target) {
+  const workspace = path.resolve(target);
+  const segments = path.relative(path.parse(workspace).root, workspace).split(path.sep);
+  if (segments.some((segment) => [GOVERNANCE, PROJECT].includes(segment.replace(/[. ]+$/, '').toLowerCase()))) {
+    throw new Error('Indiquer la racine de l’espace qui contient gouvernance/ et projet/.');
+  }
+  assertNoSymlink(workspace);
+  return workspace;
+}
+
+function legacyInstance(root) {
+  const content = fileAt(path.join(root, INSTANCE_FILE));
+  if (!content) return null;
+  const instance = JSON.parse(content);
+  return instance?.kind === 'workspace' && instance.missionBrief === MISSION && !instance.layout ? content : null;
+}
+
+function visitLegacyFiles(root, relative, visit) {
+  const directory = path.join(root, relative);
+  assertNoSymlink(directory);
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const child = `${relative}/${entry.name}`;
+    if (entry.isDirectory()) visitLegacyFiles(root, child, visit);
+    else visit(child);
   }
 }
 
@@ -89,25 +123,39 @@ function compareCore({ relative, before, incoming, baseline, updating }) {
 export function planWorkspace({ mode, target, instructions, source }) {
   if (!['init', 'adopt', 'sync'].includes(mode) || !target) throw new Error('Choisir init, adopt ou sync et indiquer --target.');
   if (mode === 'sync' && instructions) throw new Error('Éditer directement MISSION.md dans un espace OG existant.');
-  const destination = path.resolve(target);
+  const workspace = workspacePath(target);
+  const destination = path.join(workspace, GOVERNANCE);
   source = path.resolve(source);
-  if (inside(source, destination) || inside(destination, source)) throw new Error('Choisir une cible hors de l’arborescence du socle.');
+  if (inside(source, workspace) || inside(workspace, source)) throw new Error('Choisir une cible hors de l’arborescence du socle.');
   assertNoSymlink(source);
   assertNoSymlink(destination);
   sourceIsBlank(source);
 
-  const children = directoryAt(destination);
+  const children = directoryAt(workspace);
+  const governanceChildren = directoryAt(destination);
+  const updating = mode === 'sync';
+  const instanceBefore = fileAt(path.join(destination, INSTANCE_FILE));
+  const flatInstance = !instanceBefore && children?.includes('.codex') && children.includes('.agents') &&
+    fileAt(path.join(workspace, '.agents/og-ceo.md')) ? legacyInstance(workspace) : null;
+  const migrating = updating && flatInstance !== null;
+  if (!updating && flatInstance) throw new Error('Ancienne installation OG détectée. Utiliser og sync pour la copier dans gouvernance/.');
+  if (migrating && governanceChildren?.length) throw new Error('La migration exige un dossier gouvernance/ vide.');
   if (mode === 'adopt' && children === null) throw new Error('Le projet est absent. Utiliser og init.');
-  if (mode === 'init' && children?.some((child) => ![MISSION, '.git'].includes(child))) {
-    throw new Error('Ce dossier contient déjà un projet. Utiliser og adopt ou og sync.');
+  if (!updating) {
+    const project = directoryAt(path.join(workspace, PROJECT));
+    if (mode === 'adopt' && project === null) throw new Error('Placer le code existant dans projet/ avant de lancer og adopt.');
+    if (mode === 'init' && (project?.length || children?.some((child) => ![GOVERNANCE, PROJECT, '.git'].includes(child)) ||
+        governanceChildren?.some((child) => child !== MISSION))) {
+      throw new Error('Cet espace contient déjà des fichiers. Utiliser og adopt ou og sync.');
+    }
   }
-  if (fileAt(path.join(destination, 'AGENTS.override.md'))?.toString('utf8').trim()) {
+  const origin = migrating ? workspace : destination;
+  if (fileAt(path.join(origin, 'AGENTS.override.md'))?.toString('utf8').trim()) {
     throw new Error('AGENTS.override.md masque AGENTS.md. Intégrer ses règles au fichier de démarrage avant la migration.');
   }
-  const instanceBefore = fileAt(path.join(destination, INSTANCE_FILE));
-  const instance = instanceBefore ? JSON.parse(instanceBefore) : null;
-  const updating = mode === 'sync';
-  if (updating && (instance?.kind !== 'workspace' || instance.missionBrief !== MISSION)) {
+  const instance = JSON.parse(instanceBefore ?? flatInstance ?? 'null');
+  if (updating && (instance?.kind !== 'workspace' || instance.missionBrief !== MISSION ||
+      (!migrating && instance.layout !== 'gouvernance-v1'))) {
     throw new Error('Espace OG introuvable ou format inconnu. Vérifier la cible.');
   }
   if (!updating && instanceBefore) throw new Error('Ce projet contient déjà une instance. Vérifier la cible et utiliser og sync si elle appartient à OG.');
@@ -128,6 +176,13 @@ export function planWorkspace({ mode, target, instructions, source }) {
   const conflicts = [];
   const kept = [];
   const coreFiles = { ...instance?.coreFiles };
+  const legacyReads = new Map();
+  if (migrating) legacyReads.set(INSTANCE_FILE, flatInstance);
+  const read = (relative) => {
+    const content = fileAt(path.join(origin, relative));
+    if (migrating) legacyReads.set(relative, content);
+    return content;
+  };
   if (!updating) {
     const localAgents = directoryAt(path.join(destination, '.agents')) ?? [];
     for (const agent of localAgents.filter((name) => name.endsWith('.md') && !['agent-charter-template.md', 'og-ceo.md'].includes(name))) {
@@ -135,17 +190,20 @@ export function planWorkspace({ mode, target, instructions, source }) {
     }
   }
   const stage = (relative, before, content) => {
+    if (migrating) before = null;
     if (before?.equals(content)) return;
     files.push({ relative, to: path.join(destination, relative), before, content, action: before ? 'replace' : 'create' });
   };
-  const mission = missionContent(destination, instructions);
+  const mission = missionContent(origin, instructions);
+  if (migrating) legacyReads.set(MISSION, mission.current);
   stage(MISSION, mission.current, mission.content);
 
   for (const relative of WORKSPACE_SEEDS) {
-    const before = fileAt(path.join(destination, relative));
+    const before = read(relative);
     const incoming = requiredFile(path.join(source, relative));
     if (updating) {
       if (!before) conflicts.push({ file: relative, reason: 'Donnée OG attendue. Restaurer la copie locale.' });
+      else if (migrating) stage(relative, before, before);
       continue;
     }
     if (before && !before.equals(incoming)) {
@@ -154,13 +212,13 @@ export function planWorkspace({ mode, target, instructions, source }) {
       stage(relative, before, incoming);
     }
   }
-  const memory = fileAt(path.join(destination, '.codex/memory/memory-registry.json'));
+  const memory = read('.codex/memory/memory-registry.json');
   if (updating && memory && JSON.parse(memory).version !== 1) {
     conflicts.push({ file: '.codex/memory/memory-registry.json', reason: 'Format mémoire différent. Une migration de données est requise.' });
   }
 
   for (const relative of CORE_FILES) {
-    const before = fileAt(path.join(destination, relative));
+    const before = read(relative);
     const incoming = requiredFile(path.join(source, relative));
     const result = compareCore({ relative, before, incoming, baseline, updating });
     if (result.conflict) {
@@ -171,27 +229,56 @@ export function planWorkspace({ mode, target, instructions, source }) {
     coreFiles[relative] = result.hash;
     stage(relative, before, result.content);
   }
-  stage(INSTANCE_FILE, instanceBefore, json({ ...instance, kind: 'workspace', missionBrief: MISSION, coreVersion: version, coreFiles }));
+  if (migrating) {
+    const copyState = (relative) => {
+      if (legacyReads.has(relative)) return;
+      const content = read(relative);
+      if (content === null) throw new Error(`Fichier historique introuvable : ${relative}`);
+      stage(relative, null, content);
+    };
+    for (const directory of LEGACY_STATE) {
+      if (directoryAt(path.join(origin, directory))) visitLegacyFiles(origin, directory, copyState);
+    }
+    const registry = legacyReads.get('.codex/registry/agents.json');
+    for (const agent of registry ? JSON.parse(registry).agents.slice(1) : []) {
+      if (!/^[a-z0-9_-]+$/i.test(agent.id) || agent.prompt !== `.agents/${agent.id}.md`) {
+        throw new Error('Chemin de mandat historique invalide.');
+      }
+      copyState(agent.prompt);
+    }
+  }
+  stage(INSTANCE_FILE, instanceBefore, json({ ...instance, kind: 'workspace', missionBrief: MISSION, layout: 'gouvernance-v1', coreVersion: version, coreFiles }));
   return {
-    mode, destination, source, files, conflicts, kept, version,
+    mode, workspace, destination, source, files, conflicts, kept, version, migrating, legacyReads,
     fromVersion: installed ?? (updating ? 'historique' : null),
     creates: files.filter((file) => file.action === 'create').map((file) => file.relative),
     replaces: files.filter((file) => file.action === 'replace').map((file) => file.relative)
   };
 }
 
-function verifyBefore(file) {
+function verifyBefore(file, { readOnly = false } = {}) {
   const current = fileAt(file.to);
   if (current === null ? file.before !== null : !file.before?.equals(current)) {
     throw new Error(`Fichier modifié depuis la simulation : ${file.relative}`);
   }
-  if (current && lstatSync(file.to).nlink > 1) throw new Error(`Lien physique refusé : ${file.relative}`);
+  if (!readOnly && current && lstatSync(file.to).nlink > 1) throw new Error(`Lien physique refusé : ${file.relative}`);
 }
 
 export function applyWorkspace(plan) {
   if (plan.conflicts.length) throw new Error('Résoudre les conflits avant de lancer --apply.');
   if (!plan.files.length) return { status: 'up-to-date' };
   const { destination, source } = plan;
+  const workspace = workspacePath(plan.workspace);
+  if (destination !== path.join(workspace, GOVERNANCE) || inside(source, workspace) || inside(workspace, source)) {
+    throw new Error('Écriture OG hors du dossier gouvernance/ refusée.');
+  }
+  for (const entry of plan.files) {
+    const absolute = path.resolve(destination, entry.relative);
+    if (entry.to !== absolute || !inside(destination, absolute) || absolute === destination ||
+        path.relative(destination, absolute).split(path.sep).join('/') !== entry.relative) {
+      throw new Error(`Écriture OG hors du dossier gouvernance/ refusée : ${entry.relative}`);
+    }
+  }
   const id = `og-${plan.mode}-${randomUUID()}`;
   const backup = `.og-backups/${id}`;
   const receiptFile = `.codex/execution-receipts/${id}.json`;
@@ -202,10 +289,10 @@ export function applyWorkspace(plan) {
   const fingerprint = (key) => sha(json(plan.files.map((entry) => [entry.relative, entry[key] && sha(entry[key])])));
   const receipt = {
     version: 1, phase: 'authorized', mission_id: id, atomic_op_id: operation.id,
-    authority_level: 'A1', issued_by: 'og', allowed_write_scope: targets,
+    authority_level: plan.migrating ? 'A2' : 'A1', issued_by: 'og', allowed_write_scope: targets,
     planned_touched_paths: targets, preconditions: operation.preconditions,
     input_hash: fingerprint('before'), approval_ref: 'og --apply',
-    backup_ref: plan.replaces.length ? backup : null,
+    backup_ref: plan.migrating ? workspace : plan.replaces.length ? backup : null,
     rollback_ref: `Restaurer les fichiers remplacés depuis ${backup} si présent et retirer les créations du reçu ${receiptFile}.`,
     validator: { id: operation.validator, status: 'pending' },
     tool_receipt: { tool: 'og', result_hash: null }
@@ -215,9 +302,11 @@ export function applyWorkspace(plan) {
   const lock = path.join(destination, '.og-sync.lock');
   const backupPath = path.join(destination, backup);
   assertNoSymlink(backupPath);
+  if (plan.migrating && directoryAt(destination)?.length) throw new Error('La migration exige un dossier gouvernance/ vide.');
   mkdirSync(destination, { recursive: true });
   mkdirSync(lock);
   try {
+    for (const [relative, before] of plan.legacyReads) verifyBefore({ relative, before, to: path.join(workspace, relative) }, { readOnly: true });
     for (const entry of [...plan.files, file]) verifyBefore(entry);
     return {
       ...executeClone({ ...plan, files: [...plan.files, file] }, {

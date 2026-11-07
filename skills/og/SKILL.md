@@ -5,18 +5,18 @@ description: Installe le socle OG dans un nouveau projet Codex, adopte un projet
 
 # Utiliser le socle OG
 
-Déterminer le chemin absolu du projet à partir du chat ou des indications de l’utilisateur. Employer la commande `og` installée ou `node <chemin-du-socle>/scripts/og.mjs` si le socle source est disponible. Le script de déploiement doit provenir de la version du socle à installer.
+Déterminer le chemin absolu de la racine de l’espace. Elle contient `gouvernance/` pour OG et `projet/` pour le code. Passer cette racine à `--target`. Employer `og` ou `node <chemin-du-socle>/scripts/og.mjs` depuis la version du socle à installer. Pour l’installation et les mises à jour OG, limiter les écritures au dossier `gouvernance/`. Le responsable range lui-même son code dans `projet/`.
 
-- **Nouveau projet**. Utiliser `og init` pour un dossier neuf ou vide. Si le dossier contient déjà des fichiers de projet, utiliser `og adopt`.
-- **Projet existant**. Lire les instructions et les fichiers de synthèse pertinents pour préparer la mission. Conserver les instructions métier, les fichiers et l’avancement existants. Le plan d’adoption indique les collisions.
-- **Projet déjà équipé**. Utiliser `og sync` lorsque `.codex/instance.json` identifie un espace OG. Lire l’aperçu des changements et signaler les conflits à résoudre. Les modifications métier se font directement dans `MISSION.md`.
+- **Nouveau projet**. Utiliser `og init` pour installer le socle dans `gouvernance/`. Le responsable crée `projet/` pour son code.
+- **Projet existant**. Utiliser `og adopt` si le code est déjà dans `projet/`. Lire les documents utiles pour préparer la mission et préserver les fichiers métier. Si le code est à la racine, demander au responsable de le ranger lui-même.
+- **Projet déjà équipé**. Utiliser `og sync` lorsque `gouvernance/.codex/instance.json` identifie un espace OG. Sur un ancien espace OG à la racine, `sync` copie son état dans `gouvernance/`. Lire l’aperçu et traiter les conflits. Pour travailler sur la mission depuis un chat ouvert à la racine, lire `gouvernance/AGENTS.md` puis les références qu’il indique, en résolvant ses chemins depuis `gouvernance/`.
 
 ## Préparer la mission dans Codex
 
-Utiliser le `MISSION.md` fourni par le responsable ou celui qui existe déjà dans le projet. Si l’utilisateur souhaite construire le brief dans le chat, reprendre les éléments connus et poser ensemble les questions utiles encore ouvertes. Demander en priorité le résultat attendu, les livrables et critères de réussite, le périmètre et les contraintes, puis l’autonomie si elle doit être précisée. Pour une adoption, demander aussi où le travail en est et quel est le prochain jalon si les documents du projet ne le précisent pas.
+Utiliser le brief fourni par le responsable ou `gouvernance/MISSION.md`. Si l’utilisateur souhaite construire le brief dans le chat, reprendre les éléments connus et poser ensemble les questions utiles encore ouvertes. Demander en priorité le résultat attendu, les livrables et critères de réussite, le périmètre et les contraintes, puis l’autonomie si elle doit être précisée. Pour une adoption, demander aussi où le travail en est et quel est le prochain jalon si les documents du projet ne le précisent pas.
 
-Présenter le brief dans le chat afin que le responsable puisse le corriger, ou lui indiquer le `MISSION.md` local pour l’éditer directement. Utiliser un brouillon Markdown avec `--mission <chemin>` si le fichier doit être installé avec le socle. Le CLI conserve un `MISSION.md` déjà présent et demande de le modifier directement si un brief fourni est différent.
+Présenter le brief dans le chat afin que le responsable puisse le corriger, ou lui indiquer `gouvernance/MISSION.md` pour l’éditer directement. Utiliser un brief Markdown avec `--mission <chemin>` pour l’installer avec le socle. Conserver un brief existant et appliquer les corrections demandées dans `gouvernance/MISSION.md`.
 
 ## Exécuter
 
-Lancer d’abord `og <init|adopt|sync> --target <chemin> --dry-run` avec `--mission <brief.md>` si nécessaire. Présenter les changements pertinents et appliquer avec `--apply` si la demande autorise déjà l’installation ou la mise à jour. En cas de conflit, résoudre les fichiers signalés avec le responsable du projet, puis relancer l’aperçu. Après installation, indiquer le chemin de `MISSION.md` et ouvrir un nouveau chat dans le projet pour charger ses instructions OG.
+Lancer d’abord `og <init|adopt|sync> --target <racine> --dry-run` avec `--mission <brief.md>` si nécessaire. Présenter les changements pertinents et appliquer avec `--apply` si la demande autorise déjà l’installation ou la mise à jour. En cas de conflit, résoudre les fichiers signalés avec le responsable, puis relancer l’aperçu. Après installation, indiquer `gouvernance/MISSION.md`. Ouvrir un nouveau chat depuis `gouvernance/` pour charger automatiquement ses instructions OG, ou appeler `$og` depuis la racine de l’espace.

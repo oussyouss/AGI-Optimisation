@@ -9,12 +9,13 @@ import { sourceIsBlank } from './template-clone.mjs';
 const source = fileURLToPath(new URL('..', import.meta.url));
 const version = JSON.parse(readFileSync(path.join(source, 'package.json'), 'utf8')).version;
 const usage = `OG ${version}
-  og init  --target <nouveau-dossier> [--mission <brief.md>] [--dry-run | --apply]
-  og adopt --target <projet-existant> [--mission <brief.md>] [--dry-run | --apply]
-  og sync  --target <projet-OG> [--dry-run | --apply]
+  og init  --target <racine-espace> [--mission <brief.md>] [--dry-run | --apply]
+  og adopt --target <racine-espace> [--mission <brief.md>] [--dry-run | --apply]
+  og sync  --target <racine-espace> [--dry-run | --apply]
   og skill-path
 
 Simulation par défaut. Utiliser --apply pour exécuter le plan.
+Les chemins du plan sont relatifs à gouvernance/. Placer le code dans projet/.
 Lancer la commande depuis le socle source ou depuis le paquet OG installé.`;
 
 function parseArgs([mode, ...flags]) {
@@ -48,8 +49,8 @@ try {
   } else {
     const args = parseArgs(flags);
     const plan = planWorkspace({ ...args, source });
-    const { mode, destination, fromVersion, version, creates, replaces, kept, conflicts } = plan;
-    console.log(JSON.stringify({ mode, target: destination, fromVersion, version, creates, replaces, kept, conflicts }, null, 2));
+    const { mode, workspace, destination, migrating, fromVersion, version, creates, replaces, kept, conflicts } = plan;
+    console.log(JSON.stringify({ mode, target: workspace, governance: destination, migrating, fromVersion, version, creates, replaces, kept, conflicts }, null, 2));
     if (conflicts.length) process.exitCode = 1;
     else if (args.apply) console.log(JSON.stringify(applyWorkspace(plan), null, 2));
   }

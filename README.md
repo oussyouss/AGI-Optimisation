@@ -1,6 +1,17 @@
 # AGI-Optimisation
 
-AGI-Optimisation distribue **OG**, un socle de travail pour agents IA. OG aide à cadrer une mission, reprendre le travail déjà engagé et charger la mémoire utile à la demande. Il s’installe dans le dossier du projet. Chaque projet possède sa propre mission, ses décisions et son historique.
+AGI-Optimisation distribue **OG**, un socle de travail pour agents IA. OG aide à cadrer une mission, reprendre le travail déjà engagé et charger la mémoire utile à la demande. À partir de la version 0.3.0, `og init`, `og adopt` et `og sync` écrivent dans `gouvernance/`. Le responsable place le code métier dans le dossier voisin `projet/`.
+
+```text
+MonEspace/                   cible de --target
+├── gouvernance/            géré par OG
+│   ├── AGENTS.md
+│   ├── MISSION.md
+│   ├── .agents/
+│   ├── .codex/             mémoire, workflows et reçus
+│   └── scripts/
+└── projet/                 code et fichiers métier
+```
 
 | Couche | Rôle |
 | --- | --- |
@@ -14,7 +25,7 @@ AGI-Optimisation distribue **OG**, un socle de travail pour agents IA. OG aide �
 Ouvrir les [versions GitHub](https://github.com/oussyouss/AGI-Optimisation/releases) et télécharger le paquet CLI `og-reusable-template-<version>.tgz` de la préversion voulue. Si le paquet n’est pas encore disponible, construire l’archive depuis le dépôt avec `npm pack`. Le CLI a été vérifié avec Node.js 24 et s’installe localement avec npm.
 
 ```powershell
-npm install -g ".\og-reusable-template-0.2.1.tgz"
+npm install -g ".\og-reusable-template-0.3.0.tgz"
 og --version
 ```
 
@@ -32,7 +43,7 @@ Sous macOS ou Linux, le dossier utilisateur correspondant est `~/.agents/skills/
 
 > $og, aide-moi à préparer la mission de ce projet. Demande-moi ce qui manque sur le résultat attendu, les livrables, les contraintes et le critère de réussite. Puis montre-moi le plan d’installation.
 
-Le responsable peut rédiger le brief dans le chat, fournir un Markdown existant ou éditer directement `MISSION.md` dans le projet. Pour un projet en cours, préciser l’état du travail et le prochain jalon.
+Le responsable peut rédiger le brief dans le chat, fournir un Markdown existant ou éditer directement `gouvernance/MISSION.md`. Pour un projet en cours, préciser l’état du travail et le prochain jalon.
 
 ### ChatGPT et GPT personnalisé
 
@@ -48,17 +59,17 @@ Pour un agent compatible avec le format Agent Skills, copier le dossier `skills/
 
 | Commande | Situation | Résultat |
 | --- | --- | --- |
-| `og init` | Nouveau dossier ou dossier vide | Installe le socle et le brief dans `MISSION.md`. |
-| `og adopt` | Projet existant sans OG | Ajoute le socle et un bloc OG dans `AGENTS.md`, en conservant les instructions et fichiers du projet. |
-| `og sync` | Projet déjà équipé | Met à jour les fichiers gérés d’après la version installée. Les données métier, les agents autorisés et la mémoire du projet sont préservés. |
+| `og init` | Nouvel espace | Installe le socle et la mission dans `gouvernance/`. Le responsable crée `projet/` lorsqu’il souhaite y mettre du code. |
+| `og adopt` | Espace existant avec le code dans `projet/` | Installe le socle dans `gouvernance/`. Fournir un brief ou préparer `gouvernance/MISSION.md`. |
+| `og sync` | Espace déjà équipé | Met à jour `gouvernance/` en préservant la mission, les agents autorisés et la mémoire. |
 
 ### Prévisualiser
 
-La simulation est le mode par défaut. Le résultat indique la version, les créations, les remplacements, les personnalisations conservées et les conflits. `--mission` pointe vers un brief Markdown lorsque `MISSION.md` n’existe pas encore dans la cible.
+Donner à `--target` la racine commune de l’espace. La simulation affiche le chemin de `gouvernance/`, la version, les créations, les remplacements, les personnalisations conservées et les conflits. Les chemins des fichiers affichés sont relatifs à `gouvernance/`. Utiliser `--mission` lorsque `gouvernance/MISSION.md` n’existe pas encore.
 
 ```powershell
 og init  --target "C:\Projets\Nouveau" --mission "C:\Brouillons\mission.md" --dry-run
-og adopt --target "C:\Projets\Existant" --dry-run
+og adopt --target "C:\Projets\Existant" --mission "C:\Brouillons\adoption.md" --dry-run
 og sync  --target "C:\Projets\Equipe" --dry-run
 ```
 
@@ -74,7 +85,11 @@ og sync --target "C:\Projets\Equipe" --apply
 
 En cas de conflit, comparer la copie locale et le fichier entrant. Pour un `AGENTS.md` avec un bloc OG, placer les règles métier hors de ce bloc. Pour un autre fichier géré, isoler les instructions métier dans un fichier de projet et remettre la partie gérée à la version de référence ou à la version entrante. Relancer ensuite la simulation. Une différence de schéma mémoire nécessite une migration dédiée.
 
-OG sauvegarde les fichiers remplacés sous `.og-backups/` et produit un reçu dans `.codex/execution-receipts/`. En cas d’échec de la validation, OG rétablit les fichiers remplacés et retire les créations de l’opération. Après une première installation, ouvrir un nouveau chat dans le projet pour charger ses instructions. Pour vérifier localement le socle, lancer `node scripts/check-governance.mjs` depuis la racine du projet.
+OG sauvegarde les fichiers remplacés sous `gouvernance/.og-backups/` et produit un reçu dans `gouvernance/.codex/execution-receipts/`. En cas d’échec de la validation, OG rétablit les fichiers remplacés et retire les créations de l’opération. Ouvrir Codex depuis `gouvernance/` pour charger automatiquement les instructions OG, ou appeler `$og` depuis la racine commune. Lancer `node scripts/check-governance.mjs` depuis `gouvernance/` pour vérifier le socle.
+
+### Reprendre un ancien espace OG
+
+Lancer `og sync --dry-run` sur la racine qui contient l’ancienne installation. Avec `--apply`, OG copie la mission, la mémoire, les mandats approuvés et l’historique pris en charge dans un dossier `gouvernance/` vide. L’ancienne copie reste à la racine et sert de sauvegarde. Pour les prochaines sessions, utiliser la mission et les outils de `gouvernance/`. Le responsable peut ranger séparément son code dans `projet/`.
 
 ## Versions et retours des testeurs
 

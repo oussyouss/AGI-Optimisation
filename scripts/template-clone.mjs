@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -80,6 +80,7 @@ export function executeClone(plan, { beforeWrite, backupPath } = {}) {
   const { destination, files, replaces } = plan;
   const backup = replaces.length ? backupPath ?? path.join(destination, '.og-backups', `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`) : null;
   const written = [];
+  const createdDirectories = new Set();
   try {
     if (backup) {
       for (const file of files.filter((entry) => entry.action === 'replace')) {
@@ -90,14 +91,35 @@ export function executeClone(plan, { beforeWrite, backupPath } = {}) {
     }
     for (const file of files) {
       beforeWrite?.(file, written.length);
-      mkdirSync(path.dirname(file.to), { recursive: true });
+      let directory = path.dirname(file.to);
+      const firstCreated = mkdirSync(directory, { recursive: true });
+      if (firstCreated) {
+        while (inside(firstCreated, directory) && inside(destination, directory)) {
+          createdDirectories.add(directory);
+          if (directory === destination) break;
+          directory = path.dirname(directory);
+        }
+      }
       written.push(file);
       writeFileSync(file.to, file.content);
     }
   } catch (error) {
     for (const file of written.reverse()) {
-      if (file.action === 'replace') copyFileSync(path.join(backup, file.relative), file.to);
-      else if (existsSync(file.to)) unlinkSync(file.to);
+      assertNoSymlink(file.to);
+      if (file.action === 'replace') {
+        if (existsSync(file.to) && lstatSync(file.to).nlink > 1) throw new Error(`Lien physique refusé pendant la restauration : ${file.relative}`);
+        const saved = path.join(backup, file.relative);
+        assertNoSymlink(saved);
+        copyFileSync(saved, file.to);
+      } else if (existsSync(file.to)) unlinkSync(file.to);
+    }
+    for (const directory of [...createdDirectories].sort((a, b) => b.length - a.length)) {
+      assertNoSymlink(directory);
+      try {
+        rmdirSync(directory);
+      } catch (cleanupError) {
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(cleanupError.code)) throw cleanupError;
+      }
     }
     throw error;
   }
