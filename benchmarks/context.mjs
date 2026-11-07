@@ -27,17 +27,25 @@ const allKeys = corpus.map((item) => item.memory_key);
 const current = capsule('reprise', 'courante', 'L1', { mission_id: 'mission-test' });
 const foreign = capsule('reprise', 'exterieure', 'L1', { mission_id: 'mission-autre' });
 const conflict = capsule('reprise', 'conflit', 'L3', { status: 'conflicted' });
+const scenarios = [
+  ['Vérification de livraison', ['livraison.verification']],
+  ['Incident de maintenance', ['maintenance.rollback', 'maintenance.alerte']],
+  ['Adoption du projet', ['adoption.perimetre', 'adoption.inventaire', 'adoption.jalon']],
+  ['Contrôle des sources', ['recherche.source', 'recherche.validation', 'recherche.fraicheur', 'livraison.archive']],
+  ['Passation de livraison', allKeys.filter((key) => /^(livraison|maintenance)\./.test(key))],
+  ['Reprise complète', allKeys.filter((key) => !key.startsWith('recherche.'))]
+];
 
-function score(context, relevant) {
+function score(context, relevantKeys) {
   const retrieved = context.selected.filter((entry) => entry.tier === 'L3');
-  const matches = retrieved.filter((entry) => relevant.some((item) => item.id === entry.id)).length;
-  const recall = matches / relevant.length;
+  const matches = retrieved.filter((entry) => relevantKeys.includes(entry.memory_key)).length;
+  const recall = matches / relevantKeys.length;
   const precision = retrieved.length ? matches / retrieved.length : 0;
   const budget = context.used_tokens <= LIMITS.initial;
   const ids = new Set(context.selected.map((entry) => entry.id));
   const isolation = ids.has('l0-governance') && ids.has(current.id) && !ids.has(foreign.id) && !ids.has(conflict.id);
   return {
-    tokens_estimes: context.used_tokens, capsules_l3: retrieved.length,
+    tokens_estimes: estimateTokens(context.content), capsules_l3: retrieved.length,
     couverture_pct: 100 * recall, precision_pct: 100 * precision,
     score_pct: 40 * recall + 30 * precision + 20 * Number(budget) + 10 * Number(isolation)
   };
@@ -55,16 +63,19 @@ try {
   if (baseline.selected.filter(({ tier }) => tier === 'L3').length !== corpus.length) {
     throw new Error('Le chargement de référence doit tenir dans le budget et contenir toutes les capsules actives.');
   }
-  const scenarios = ['livraison', 'maintenance', 'adoption'].map((group) => {
-    const relevant = corpus.filter((item) => item.tags.includes(group));
-    const targeted = buildContext(root, { ...options, keys: [...relevant.map((item) => item.memory_key), conflict.memory_key] });
-    return { scenario: group, chargement_large: score(baseline, relevant), recherche_ciblee: score(targeted, relevant) };
+  const results = scenarios.map(([scenario, relevantKeys]) => {
+    const targeted = buildContext(root, { ...options, keys: [...relevantKeys, conflict.memory_key] });
+    return {
+      scenario, capsules_utiles: relevantKeys.length,
+      chargement_large: score(baseline, relevantKeys),
+      recherche_ciblee: score(targeted, relevantKeys)
+    };
   });
-  const average = (variant, field) => scenarios.reduce((sum, row) => sum + row[variant][field], 0) / scenarios.length;
+  const average = (variant, field) => results.reduce((sum, row) => sum + row[variant][field], 0) / results.length;
   const broad = average('chargement_large', 'tokens_estimes');
   const targeted = average('recherche_ciblee', 'tokens_estimes');
   console.log(JSON.stringify({
-    scenarios,
+    scenarios: results,
     reduction_moyenne_pct: Number((100 * (1 - targeted / broad)).toFixed(1)),
     score_moyen_large_pct: average('chargement_large', 'score_pct'),
     score_moyen_cible_pct: average('recherche_ciblee', 'score_pct')
