@@ -40,6 +40,16 @@ test('clones into a new directory with a blank memory and valid governance', () 
   execFileSync(process.execPath, ['scripts/check-governance.mjs'], { cwd: target });
 }));
 
+test('the legacy clone command uses the gouvernance layout', () => fixture(({ parent, source, instructions }) => {
+  const target = path.join(parent, 'target');
+  const command = ['scripts/template-clone.mjs', '--target', target, '--instructions', instructions];
+  execFileSync(process.execPath, [...command, '--dry-run'], { cwd: source });
+  assert.equal(existsSync(target), false);
+  execFileSync(process.execPath, command, { cwd: source });
+  assert.equal(existsSync(path.join(target, 'MISSION.md')), false);
+  assert.match(readFileSync(path.join(target, 'gouvernance/MISSION.md'), 'utf8'), /Mission cible/);
+}));
+
 test('preserves unrelated files in an existing directory', () => fixture(({ parent, source, instructions }) => {
   const target = path.join(parent, 'target');
   mkdirSync(target);

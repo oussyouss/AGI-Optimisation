@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
 import { validateReceipt } from './agents-authorize.mjs';
+import { applyCleanup, previewCleanup } from './og-cleanup.mjs';
 import { assertNoSymlink, executeClone, inside, sourceIsBlank } from './template-clone.mjs';
 import { CORE_FILES, INSTANCE_FILE, OG_END, OG_START, WORKSPACE_SEEDS, ogInstructions } from './template-manifest.mjs';
 
@@ -53,6 +54,12 @@ function workspacePath(target) {
   }
   assertNoSymlink(workspace);
   return workspace;
+}
+
+function assertSourceLocation(workspace, source) {
+  if (inside(source, workspace) || (inside(workspace, source) && !inside(path.join(workspace, PROJECT), source))) {
+    throw new Error('Choisir un socle distinct de la destination gouvernance/.');
+  }
 }
 
 function legacyInstance(root) {
@@ -126,7 +133,7 @@ export function planWorkspace({ mode, target, instructions, source }) {
   const workspace = workspacePath(target);
   const destination = path.join(workspace, GOVERNANCE);
   source = path.resolve(source);
-  if (inside(source, workspace) || inside(workspace, source)) throw new Error('Choisir une cible hors de l’arborescence du socle.');
+  assertSourceLocation(workspace, source);
   assertNoSymlink(source);
   assertNoSymlink(destination);
   sourceIsBlank(source);
@@ -144,8 +151,7 @@ export function planWorkspace({ mode, target, instructions, source }) {
   if (!updating) {
     const project = directoryAt(path.join(workspace, PROJECT));
     if (mode === 'adopt' && project === null) throw new Error('Placer le code existant dans projet/ avant de lancer og adopt.');
-    if (mode === 'init' && (project?.length || children?.some((child) => ![GOVERNANCE, PROJECT, '.git'].includes(child)) ||
-        governanceChildren?.some((child) => child !== MISSION))) {
+    if (mode === 'init' && (project?.length || governanceChildren?.some((child) => child !== MISSION))) {
       throw new Error('Cet espace contient déjà des fichiers. Utiliser og adopt ou og sync.');
     }
   }
@@ -248,8 +254,16 @@ export function planWorkspace({ mode, target, instructions, source }) {
     }
   }
   stage(INSTANCE_FILE, instanceBefore, json({ ...instance, kind: 'workspace', missionBrief: MISSION, layout: 'gouvernance-v1', coreVersion: version, coreFiles }));
+  if (mode === 'init') {
+    const cleanup = previewCleanup({ mode, workspace, destination, files });
+    const allowed = new Set([GOVERNANCE, PROJECT, '.git', ...cleanup.files.map(({ file }) => file), ...cleanup.emptyDirectories]);
+    if (children?.some((child) => !allowed.has(child))) {
+      throw new Error('Cet espace contient déjà des fichiers. Utiliser og adopt ou og sync.');
+    }
+  }
   return {
     mode, workspace, destination, source, files, conflicts, kept, version, migrating, legacyReads,
+    remainingAtRoot: (children ?? []).filter((child) => ![GOVERNANCE, PROJECT, '.git'].includes(child)).sort(),
     fromVersion: installed ?? (updating ? 'historique' : null),
     creates: files.filter((file) => file.action === 'create').map((file) => file.relative),
     replaces: files.filter((file) => file.action === 'replace').map((file) => file.relative)
@@ -264,12 +278,40 @@ function verifyBefore(file, { readOnly = false } = {}) {
   if (!readOnly && current && lstatSync(file.to).nlink > 1) throw new Error(`Lien physique refusé : ${file.relative}`);
 }
 
+export function planRootCleanup(target) {
+  if (!target) throw new Error('Indiquer --target.');
+  const workspace = workspacePath(target);
+  const destination = path.join(workspace, GOVERNANCE);
+  const instance = JSON.parse(fileAt(path.join(destination, INSTANCE_FILE)) ?? 'null');
+  if (instance?.kind !== 'workspace' || instance.layout !== 'gouvernance-v1') {
+    throw new Error('Installer ou migrer OG avant le nettoyage de la racine.');
+  }
+  const plan = { mode: 'cleanup', workspace, destination, files: [] };
+  return { ...plan, cleanup: previewCleanup(plan) };
+}
+
+export function applyRootCleanup(plan, approval) {
+  if (!approval || plan.cleanup.approval !== approval) {
+    throw new Error('Le plan de nettoyage a changé. Relancer --dry-run.');
+  }
+  const current = planRootCleanup(plan.workspace);
+  const lock = path.join(current.destination, '.og-sync.lock');
+  mkdirSync(lock);
+  try {
+    const graph = JSON.parse(requiredFile(path.join(current.destination, '.codex/skill-graph/skill-graph.json')));
+    return applyCleanup(current, approval, graph);
+  } finally {
+    rmdirSync(lock);
+  }
+}
+
 export function applyWorkspace(plan) {
   if (plan.conflicts.length) throw new Error('Résoudre les conflits avant de lancer --apply.');
   if (!plan.files.length) return { status: 'up-to-date' };
   const { destination, source } = plan;
   const workspace = workspacePath(plan.workspace);
-  if (destination !== path.join(workspace, GOVERNANCE) || inside(source, workspace) || inside(workspace, source)) {
+  assertSourceLocation(workspace, source);
+  if (destination !== path.join(workspace, GOVERNANCE)) {
     throw new Error('Écriture OG hors du dossier gouvernance/ refusée.');
   }
   for (const entry of plan.files) {

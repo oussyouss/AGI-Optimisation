@@ -1,5 +1,11 @@
 # Historique des versions
 
+## 0.3.2
+
+- `og sync` limite les écritures à `gouvernance/`. `og cleanup` présente les doublons à la racine et les retire après approbation de l’empreinte, avec sauvegarde et reçu.
+- Mise à jour de la mémoire L0 à L3 au fil de la mission, avec récupération ciblée des références L2 et génération du reçu d’exécution.
+- Proposition d’équipes par OG, sélection des skills et délégation des mandats approuvés avec accès limité à la sous-tâche.
+
 ## 0.3.1
 
 - Contrôle en lecture de la version du CLI et du skill à chaque `og init`, `og adopt` et `og sync`.

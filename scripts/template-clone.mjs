@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +42,7 @@ export function sourceIsBlank(root) {
   }
 }
 
+// Reproduit le format historique pour vérifier sa migration.
 export function planClone({ target, instructions, sourceRoot = SOURCE }) {
   if (!target || !instructions) throw new Error('Usage: template:clone -- --target <dossier> --instructions <fichier.md> [--dry-run]');
   const source = path.resolve(sourceRoot);
@@ -139,9 +141,14 @@ function parseArgs(args) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = parseArgs(process.argv.slice(2));
-    const plan = planClone(args);
-    console.log(JSON.stringify({ target: plan.destination, create: plan.creates, replace: plan.replaces }, null, 2));
-    if (!args.dryRun) console.log(JSON.stringify(executeClone(plan), null, 2));
+    if (!args.target || !args.instructions) throw new Error('Usage: template:clone -- --target <dossier> --instructions <fichier.md> [--dry-run]');
+    const mode = existsSync(path.join(args.target, 'projet')) ? 'adopt' : 'init';
+    const result = spawnSync(process.execPath, [
+      path.join(SOURCE, 'scripts/og.mjs'), mode, '--target', args.target, '--mission', args.instructions,
+      '--no-update-check', args.dryRun ? '--dry-run' : '--apply'
+    ], { stdio: 'inherit' });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 1;
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

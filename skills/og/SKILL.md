@@ -1,6 +1,6 @@
 ---
 name: og
-description: Installe le socle OG dans un nouveau projet Codex, adopte un projet existant ou met à jour une installation OG avec sa mémoire L0/L1/L3. Utiliser aussi pour préparer ou réviser MISSION.md avec le responsable du projet.
+description: Installe, adopte ou met à jour le socle OG et sa mémoire L0 à L3. Utiliser aussi pour préparer ou réviser MISSION.md avec le responsable du projet.
 ---
 
 # Utiliser le socle OG
@@ -22,3 +22,7 @@ Présenter le brief dans le chat afin que le responsable puisse le corriger, ou 
 Relayer les avis du contrôle de version lorsqu’ils signalent un CLI plus récent, un écart dans le skill ou un accès GitHub indisponible. L’installation d’un nouveau paquet et le remplacement du skill utilisateur sont des opérations distinctes de la mise à jour de `gouvernance/`.
 
 Lancer d’abord `og <init|adopt|sync> --target <racine> --dry-run` avec `--mission <brief.md>` si nécessaire. Présenter les changements pertinents et appliquer avec `--apply` si la demande autorise déjà l’installation ou la mise à jour. En cas de conflit, résoudre les fichiers signalés avec le responsable, puis relancer l’aperçu. Après installation, indiquer `gouvernance/MISSION.md`. Ouvrir un nouveau chat depuis `gouvernance/` pour charger automatiquement ses instructions OG, ou appeler `$og` depuis la racine de l’espace.
+
+Après installation ou migration, utiliser `og cleanup --target <racine> --dry-run` pour préparer le nettoyage. Présenter les doublons, leurs copies conservées, les dossiers qui deviendraient vides, les divergences et les entrées restantes. Après accord explicite sur la liste, relancer `og cleanup --target <racine> --apply --approve-cleanup <cleanup.approval>`. Une nouvelle empreinte exige un nouvel accord. Le nettoyage sauvegarde les documents retirés sous `gouvernance/.og-backups/` et écrit un reçu.
+
+Pendant la mission, appliquer les déclencheurs de contexte, de mémoire et de délégation définis dans `gouvernance/AGENTS.md`. OG sélectionne les skills et actualise le contexte de sa propre initiative.

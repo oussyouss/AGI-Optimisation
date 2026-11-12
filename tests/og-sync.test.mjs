@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { applyWorkspace, planWorkspace } from '../scripts/og-sync.mjs';
+import { applyRootCleanup, applyWorkspace, planRootCleanup, planWorkspace } from '../scripts/og-sync.mjs';
 import { executeClone, inside, planClone } from '../scripts/template-clone.mjs';
 import { TEMPLATE_FILES } from '../scripts/template-manifest.mjs';
 
@@ -91,6 +91,144 @@ test('CLI previews a new project, installs its mission and writes a completed re
   assert.equal(receipt.phase, 'completed');
   assert.deepEqual(receipt.actual_touched_paths.sort(), receipt.planned_touched_paths.sort());
   assert.equal(receipt.validator.status, 'pass');
+});
+
+test('init can clean an existing copy of its mission with separate approval', (t) => {
+  const { target, governance, instructions } = fixture(t);
+  const brief = read(path.dirname(instructions), path.basename(instructions));
+  put(target, 'MISSION.md', brief);
+  const args = ['init', '--target', target, '--mission', instructions, '--no-update-check'];
+  const preview = run(...args, '--dry-run');
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.deepEqual(JSON.parse(preview.stdout).remainingAtRoot, ['MISSION.md']);
+  assert.equal(existsSync(governance), false);
+  assert.equal(run(...args, '--apply').status, 0);
+  assert.equal(read(target, 'MISSION.md'), brief);
+  const cleanupArgs = ['cleanup', '--target', target];
+  const { cleanup } = JSON.parse(run(...cleanupArgs, '--dry-run').stdout);
+  assert.deepEqual(cleanup.files.map(({ file, keptAt }) => [file, keptAt]), [['MISSION.md', 'gouvernance/MISSION.md']]);
+  assert.equal(run(...cleanupArgs, '--approve-cleanup', cleanup.approval).status, 1);
+  const result = run(...cleanupArgs, '--apply', '--approve-cleanup', cleanup.approval);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(path.join(target, 'MISSION.md')), false);
+  assert.equal(read(governance, 'MISSION.md'), brief);
+});
+
+test('adopts from an OG source maintained inside projet without changing that source', (t) => {
+  const { target, governance, instructions, plan } = fixture(t);
+  const source = nextRelease(path.join(target, 'projet'));
+  const before = read(source, 'package.json');
+  applyWorkspace(plan('adopt', { source, instructions }));
+  assert.deepEqual(readdirSync(target), ['gouvernance', 'projet']);
+  assert.equal(read(source, 'package.json'), before);
+  assert.equal(JSON.parse(read(governance, instance)).coreVersion, '1.0.0');
+  assert.equal(applyWorkspace(plan('sync', { source })).status, 'up-to-date');
+});
+
+test('adopt and sync preserve root files and cleanup requires a current approval', (t) => {
+  const { target, instructions } = fixture(t);
+  for (const [file, text] of Object.entries({
+    'docs/archive/guide.md': 'Document identique',
+    'docs/main.js': 'export {};',
+    'unique.md': 'Seule copie',
+    'notes/spec.md': 'Version locale',
+    'notes/README.md': 'Autre document identique'
+  })) {
+    put(target, file, text);
+    if (file !== 'unique.md') put(target, `projet/${file}`, file === 'notes/spec.md' ? 'Version métier' : text);
+  }
+  const args = ['--target', target, '--no-update-check'];
+  const adoption = run('adopt', ...args, '--mission', instructions, '--dry-run');
+  assert.equal(adoption.status, 0, adoption.stderr);
+  assert.deepEqual(JSON.parse(adoption.stdout).remainingAtRoot, ['docs', 'notes', 'unique.md']);
+  const apply = run('adopt', ...args, '--mission', instructions, '--apply');
+  assert.equal(apply.status, 0, apply.stderr);
+  assert.equal(read(target, 'docs/archive/guide.md'), 'Document identique');
+  const cleanupArgs = ['cleanup', ...args];
+  const { cleanup } = JSON.parse(run(...cleanupArgs, '--dry-run').stdout);
+  assert.deepEqual(cleanup.files.map(({ file }) => file), ['docs/archive/guide.md', 'notes/README.md']);
+  assert.deepEqual(cleanup.emptyDirectories, ['docs/archive']);
+  assert.deepEqual(cleanup.different, ['notes/spec.md']);
+  assert.deepEqual(cleanup.remainingAtRoot, ['docs', 'notes', 'unique.md']);
+  assert.equal(run('sync', ...args, '--apply', '--approve-cleanup', cleanup.approval).status, 1);
+  assert.equal(run('sync', ...args, '--apply').status, 0);
+  assert.equal(read(target, 'docs/archive/guide.md'), 'Document identique');
+  const approval = () => JSON.parse(run(...cleanupArgs, '--dry-run').stdout).cleanup.approval;
+  const stale = approval();
+  put(target, 'projet/notes/README.md', 'Copie modifiée');
+  const rejected = run(...cleanupArgs, '--apply', '--approve-cleanup', stale);
+  assert.equal(rejected.status, 1);
+  assert.match(rejected.stderr, /plan de nettoyage a changé/);
+  assert.equal(read(target, 'docs/archive/guide.md'), 'Document identique');
+  assert.equal(read(target, 'notes/README.md'), 'Autre document identique');
+
+  const approved = approval();
+  const applied = run(...cleanupArgs, '--apply', '--approve-cleanup', approved);
+  assert.equal(applied.status, 0, applied.stderr);
+  const receiptFile = applied.stdout.match(/"receipt": "([^"]+)"/)[1];
+  const receipt = JSON.parse(read(target, receiptFile));
+  assert.equal(receipt.phase, 'completed');
+  assert.equal(receipt.approval_ref, `og --approve-cleanup ${approved}`);
+  assert.equal(read(target, `${receipt.backup_ref}/docs/archive/guide.md`), 'Document identique');
+  assert.equal(existsSync(path.join(target, 'docs/archive')), false);
+  assert.equal(read(target, 'projet/docs/archive/guide.md'), 'Document identique');
+  assert.equal(read(target, 'docs/main.js'), 'export {};');
+  assert.equal(read(target, 'projet/docs/main.js'), 'export {};');
+  assert.equal(read(target, 'notes/spec.md'), 'Version locale');
+  assert.equal(read(target, 'unique.md'), 'Seule copie');
+  assert.equal(approval(), null);
+});
+
+test('historical OG documents can be cleaned after a governance-only migration', (t) => {
+  const { target, governance, instructions, plan } = fixture(t);
+  executeClone(planClone({ target, instructions, sourceRoot: source }));
+  put(target, 'projet/src/app.js', '// code métier');
+  const migration = plan('sync');
+  assert.equal(migration.migrating, true);
+  applyWorkspace(migration);
+  assert.ok(existsSync(path.join(target, instance)));
+  const cleanupPlan = planRootCleanup(target);
+  assert.ok(cleanupPlan.cleanup.files.some(({ file, reason }) => file === instance && reason === 'migrated-instance'));
+  assert.ok(cleanupPlan.cleanup.files.some(({ file }) => file === 'MISSION.md'));
+  const result = applyRootCleanup(cleanupPlan, cleanupPlan.cleanup.approval);
+  assert.equal(existsSync(path.join(target, instance)), false);
+  assert.equal(existsSync(path.join(target, 'MISSION.md')), false);
+  assert.equal(JSON.parse(read(governance, instance)).layout, 'gouvernance-v1');
+  assert.equal(read(target, `${result.backup}/MISSION.md`), read(governance, 'MISSION.md'));
+  assert.equal(read(target, 'projet/src/app.js'), '// code métier');
+  assert.equal(read(target, 'scripts/memory-store.mjs'), read(governance, 'scripts/memory-store.mjs'));
+  assert.equal(planRootCleanup(target).cleanup.approval, null);
+});
+
+test('cleanup restores documents when removing an empty directory fails', (t) => {
+  const { root, target, governance, instructions, plan } = fixture(t);
+  applyWorkspace(plan('init', { instructions }));
+  put(target, 'docs/guide.md', 'Document identique');
+  put(target, 'projet/docs/guide.md', 'Document identique');
+  const { cleanup } = planRootCleanup(target);
+  const mock = 'mock-cleanup-failure.mjs';
+  put(root, mock, `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const rmdir = fs.rmdirSync;
+    fs.rmdirSync = (file) => {
+      if (file === ${JSON.stringify(path.join(target, 'docs'))}) throw new Error('fixture: dossier occupé');
+      rmdir(file);
+    };
+    syncBuiltinESMExports();
+  `);
+  const receipts = path.join(governance, '.codex/execution-receipts');
+  const before = readdirSync(receipts);
+  const result = spawnSync(process.execPath, [
+    '--import', pathToFileURL(path.join(root, mock)).href, path.join(source, 'scripts/og.mjs'),
+    'cleanup', '--target', target, '--apply', '--approve-cleanup', cleanup.approval
+  ], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /fixture: dossier occupé/);
+  assert.equal(read(target, 'docs/guide.md'), 'Document identique');
+  assert.equal(read(target, 'projet/docs/guide.md'), 'Document identique');
+  assert.deepEqual(readdirSync(receipts), before);
+  assert.equal(planRootCleanup(target).cleanup.approval, cleanup.approval);
 });
 
 test('reports CLI and skill updates on init, adopt and sync with a clean JSON preview', (t) => {

@@ -1,6 +1,6 @@
 {
   "name": "og-reusable-template",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -64,6 +64,7 @@
     "scripts/og.mjs",
     "scripts/og-update-check.mjs",
     "scripts/og-sync.mjs",
+    "scripts/og-cleanup.mjs",
     "scripts/og-legacy-v0.1.json",
     "skills/og/SKILL.md",
     "tests/governance.test.mjs",

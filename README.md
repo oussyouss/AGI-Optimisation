@@ -37,6 +37,7 @@ Ouvrir l’espace cible dans l’assistant et lancer `$og` ou `/og`.
 | `og init` | Créer un nouvel espace. |
 | `og adopt` | Équiper un espace existant dont le code est dans `projet/`. |
 | `og sync` | Mettre à jour un espace OG en conservant sa mission et sa mémoire. |
+| `og cleanup` | Prévisualiser et retirer les doublons historiques à la racine, avec accord sur le plan. |
 
 ## Prévisualiser et appliquer
 
@@ -52,6 +53,10 @@ Le brief se trouve ensuite dans `gouvernance/MISSION.md`. Depuis le dépôt sour
 ## Mettre à jour OG
 
 Le CLI vérifie s’il existe une version plus récente sur GitHub lors de `init`, `adopt` et `sync`. Pour mettre à jour, installer le nouveau paquet et recopier `SKILL.md` depuis `og skill-path`. Dans chaque espace, lancer `og sync --target <racine> --dry-run`, puis relancer avec `--apply` après vérification.
+
+`sync` écrit uniquement dans `gouvernance/` et signale les entrées à ranger à la racine. Après une migration, lancer `og cleanup --target <racine> --dry-run` pour obtenir la liste des doublons, leurs copies conservées et les entrées restantes. Après accord sur cette liste, relancer `og cleanup --target <racine> --apply --approve-cleanup <empreinte>`. Ranger les fichiers uniques et les divergences dans le dossier qui leur correspond.
+
+Ouvrir le chat dans `gouvernance/` pour charger ses instructions automatiquement. OG recharge le contexte à la reprise, consigne les jalons vérifiés en L1, indexe les sources de mission en L2 et promeut les connaissances validées en L0 ou L3. Chaque delta appliqué possède un reçu local et une sauvegarde.
 
 ## Réduction des tokens et score d’efficacité
 

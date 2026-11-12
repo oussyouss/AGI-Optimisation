@@ -1,9 +1,7 @@
 # Routage OG
 
-1. OG cadre l’objectif, le périmètre, l’autonomie, la validation et le budget de contexte.
-2. OG traite directement la demande si L0 et deux ressources ciblées suffisent. Sinon, il propose un spécialiste depuis `.agents/agent-charter-template.md`.
-3. La proposition contient rôle, mission, périmètre, une ou deux skills justifiées, plafond de lecture, budget, autonomie, livrable, validation et risque.
-4. Aucun mandat n’est créé ni activé avant approbation explicite. Après approbation, OG vérifie le registre et prépare un packet de dix lignes maximum ; il ne transmet jamais l’historique complet.
-5. Le packet contient : mission, objectif, surface autorisée, invariants L0, contraintes, livrable, validation et plafond de lecture.
-6. OG valide le retour, le synthétise et l’enregistre dans le L1 de la mission avant clôture.
-7. Si le retour contient une mémoire réutilisable, OG crée un delta avec clé, preuve, confiance, statut, tags et coût estimé. Il le valide et l’applique en A1 ; les contradictions restent des entrées distinctes et signalées.
+1. OG repère les sous-tâches qui demandent une expertise distincte ou peuvent avancer en parallèle. Il propose une équipe si le gain attendu couvre le coût de préparation, de lecture et d’intégration. Il garde le travail direct pour les tâches étroitement liées.
+2. Pour chaque mandat, utiliser `.agents/agent-charter-template.md`. Choisir les skills disponibles les plus adaptées au livrable. Indiquer les dépendances, les fichiers ou extraits exacts, les chemins d’écriture, l’autonomie, la preuve attendue, le budget et le risque. Sérialiser les écritures qui se recouvrent.
+3. Après approbation explicite du mandat, vérifier le registre puis l’activer quand la sous-tâche est prête. Une approbation d’équipe peut couvrir les mandats et les activations qu’elle nomme. Un changement de périmètre, de skills ou de droits exige une nouvelle approbation.
+4. Démarrer avec un contexte vierge et un paquet d’au plus dix lignes. Fournir le L0 utile, les fichiers ou extraits approuvés et les instructions pertinentes des skills autorisées. Utiliser un environnement qui restreint réellement les lectures et écritures à ces ressources. Un dossier de travail ou une consigne seule ne borne pas les outils. Si l’hôte laisse lire le dépôt parent, OG exécute la sous-tâche directement.
+5. Le spécialiste active les skills approuvées selon leurs déclencheurs. Il remet l’artefact prévu par le contrat. OG contrôle les chemins, intègre le patch minimal, exécute la validation ciblée et consigne le résultat en L1.

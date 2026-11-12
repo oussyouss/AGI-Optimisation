@@ -3,13 +3,20 @@ import path from 'node:path';
 import { ogInstructions } from './template-manifest.mjs';
 
 export const LIMITS = Object.freeze({ l0: 600, initial: 1500, retrieval: 2500, l1: 900 });
-const tiers = new Set(['L0', 'L1', 'L3']);
+const tiers = new Set(['L0', 'L1', 'L2', 'L3']);
 const kinds = new Set(['fact', 'decision', 'procedure', 'lesson', 'pointer']);
 const confidences = new Set(['confirmed', 'proposed', 'uncertain']);
 const statuses = new Set(['active', 'conflicted', 'superseded', 'archived']);
 const evidenceTypes = new Set(['user-confirmed', 'validator-pass', 'observation']);
 const slug = /^[a-z0-9][a-z0-9-]{2,63}$/;
 const memoryKey = /^[a-z0-9][a-z0-9._-]{2,127}$/;
+const missionIdPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const missionTiers = new Set(['L1', 'L2']);
+
+export function validateProposalPaths(proposal) {
+  if (typeof proposal?.id !== 'string' || !slug.test(proposal.id)) fail('proposal.id must be a lowercase slug');
+  if (typeof proposal.mission_id !== 'string' || !missionIdPattern.test(proposal.mission_id)) fail('proposal.mission_id must be a safe mission identifier');
+}
 
 export function estimateTokens(value) {
   return Math.ceil(String(value ?? '').trim().length / 4);
@@ -87,26 +94,43 @@ export function validateProposal(proposal, registry) {
   if (!proposal || typeof proposal !== 'object' || Array.isArray(proposal)) return { valid: false, errors: ['proposal must be an object'], conflicts };
   if (proposal.version !== 1) errors.push('proposal.version must be 1');
   if (!slug.test(proposal.id ?? '')) errors.push('proposal.id must be a lowercase slug');
-  if (typeof proposal.mission_id !== 'string' || !proposal.mission_id.trim()) errors.push('proposal.mission_id is required');
-  if (!Array.isArray(proposal.items) || proposal.items.length === 0) errors.push('proposal.items must not be empty');
+  if (typeof proposal.mission_id !== 'string' || !missionIdPattern.test(proposal.mission_id)) errors.push('proposal.mission_id must be a safe mission identifier');
+  const items = Array.isArray(proposal.items) ? proposal.items : [];
+  if (!items.length) errors.push('proposal.items must not be empty');
   if (proposal.telemetry !== undefined && (!proposal.telemetry || !['context_tokens', 'retrieved_items'].every((field) => proposal.telemetry[field] === undefined || (Number.isInteger(proposal.telemetry[field]) && proposal.telemetry[field] >= 0)))) errors.push('proposal.telemetry must contain non-negative integer counters');
   const seenIds = new Set();
   const currentItems = Array.isArray(registry?.items) ? registry.items : [];
-  for (const [index, item] of (proposal.items ?? []).entries()) {
+  const effectiveItems = [...currentItems];
+  const replaced = new Set();
+  for (const [index, item] of items.entries()) {
     const label = `items[${index}]`;
     validateItem(item, label, errors);
     if (seenIds.has(item?.id) || currentItems.some((current) => current.id === item?.id)) errors.push(`${label}.id already exists`);
     seenIds.add(item?.id);
-    const sameKey = currentItems.filter((current) => current.memory_key === item?.memory_key && current.status === 'active');
-    const duplicate = sameKey.find((current) => current.summary === item?.summary);
+    const sameKey = effectiveItems.filter((current) => current.memory_key === item?.memory_key && current.status === 'active' && !replaced.has(current.id) &&
+      (missionTiers.has(item?.tier)
+        ? current.tier === item.tier && current.mission_id === proposal.mission_id
+        : !missionTiers.has(current.tier)));
+    let previous;
+    if (item?.supersedes != null) {
+      previous = sameKey.find((current) => current.id === item.supersedes && current.tier === item.tier && currentItems.includes(current));
+      if (!previous || item.status !== 'active' || item.confidence !== 'confirmed' ||
+          !['user-confirmed', 'validator-pass'].includes(item.evidence?.type) || item.summary === previous.summary) {
+        errors.push(`${label}.supersedes requires changed, confirmed content and an active item in the same scope and tier`);
+        previous = undefined;
+      }
+    }
+    const duplicate = sameKey.find((current) => current !== previous && current.summary === item?.summary);
     if (duplicate) errors.push(`${label} duplicates active item ${duplicate.id}`);
-    const contradiction = sameKey.find((current) => current.summary !== item?.summary);
+    const contradiction = sameKey.find((current) => current !== previous && current.summary !== item?.summary);
     if (contradiction) {
       conflicts.push({ itemId: item?.id, with: contradiction.id });
       if (item?.tier === 'L0') errors.push(`${label}.L0 conflicts with ${contradiction.id}; retain it in L3 or request a resolution`);
     }
+    if (previous && !contradiction) replaced.add(previous.id);
+    if (item?.status === 'active' && !contradiction) effectiveItems.push({ ...item, mission_id: proposal.mission_id });
   }
-  const predictedL0 = currentItems.filter((item) => item.tier === 'L0' && item.status === 'active').concat((proposal.items ?? []).filter((item) => item.tier === 'L0'));
+  const predictedL0 = effectiveItems.filter((item) => item.tier === 'L0' && item.status === 'active' && !replaced.has(item.id));
   const generatedTokens = estimateTokens(predictedL0.map(renderItem).join('\n'));
   if (generatedTokens > LIMITS.l0) errors.push(`L0 generated items exceed ${LIMITS.l0} tokens`);
   return { valid: errors.length === 0, errors, conflicts };
@@ -119,8 +143,9 @@ export function assertValidProposal(proposal, registry) {
 }
 
 export function renderItem(item) {
+  const source = item.tier === 'L2' ? ` — source: ${item.source}` : '';
   const evidence = item.evidence?.ref ? ` — preuve: ${item.evidence.ref}` : '';
-  return `- [${item.tier}/${item.memory_key}] ${item.summary}${evidence}`;
+  return `- [${item.tier}/${item.memory_key}] ${item.summary}${source}${evidence}`;
 }
 
 function replaceBlock(text, start, end, content) {
@@ -170,7 +195,9 @@ export function prepareUpdate(root, proposal, registry = readRegistry(root)) {
     status: conflictByItem.has(item.id) ? 'conflicted' : item.status,
     supersedes: item.supersedes ?? null
   }));
-  const nextRegistry = { ...registry, items: [...registry.items, ...stored] };
+  const replaced = new Set(stored.filter((item) => item.status === 'active').map((item) => item.supersedes));
+  const retained = registry.items.map((item) => replaced.has(item.id) ? { ...item, status: 'superseded' } : item);
+  const nextRegistry = { ...registry, items: [...retained, ...stored] };
   const views = renderViews(root, nextRegistry, proposal.mission_id);
   return { nextRegistry, views, validation, stored };
 }
@@ -213,13 +240,19 @@ export function buildContext(root, { missionId, keys = [], tags = [], objective 
   for (const item of l1.filter(l1Matches).sort(compareCandidates(keys, tags))) add(item, renderItem(item));
   for (const item of l1.filter((item) => !l1Matches(item))) omitted.push({ id: item.id, reason: keys.length || tags.length || goalTerms.length ? 'unmatched' : 'not-requested' });
   const l3 = active.filter((item) => item.tier === 'L3');
-  for (const item of registry.items.filter((item) => item.status === 'conflicted' || item.status === 'superseded')) omitted.push({ id: item.id, reason: item.status });
+  const l2 = active.filter((item) => item.tier === 'L2' && item.mission_id === missionId);
+  for (const item of registry.items.filter((item) => (!missionTiers.has(item.tier) || item.mission_id === missionId) &&
+      ['conflicted', 'superseded'].includes(item.status))) omitted.push({ id: item.id, reason: item.status });
   const hasQuery = keys.length > 0 || tags.length > 0;
   if (hasQuery) {
+    for (const item of l2.filter((item) => relevance(item, keys, tags).exact || relevance(item, keys, tags).matches).sort(compareCandidates(keys, tags))) add(item, renderItem(item));
     for (const item of l3.filter((item) => relevance(item, keys, tags).exact || relevance(item, keys, tags).matches).sort(compareCandidates(keys, tags))) add(item, renderItem(item));
     for (const item of l3.filter((item) => !relevance(item, keys, tags).exact && !relevance(item, keys, tags).matches)) omitted.push({ id: item.id, reason: 'unmatched' });
   } else {
     for (const item of l3) omitted.push({ id: item.id, reason: 'not-requested' });
+  }
+  for (const item of l2.filter((item) => !relevance(item, keys, tags).exact && !relevance(item, keys, tags).matches)) {
+    omitted.push({ id: item.id, reason: hasQuery ? 'unmatched' : 'not-requested' });
   }
   return { budget, used_tokens: used, selected, omitted, content: selected.map((entry) => entry.text).join('\n\n') };
 }

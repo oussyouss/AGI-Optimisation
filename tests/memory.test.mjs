@@ -148,8 +148,11 @@ test('selects only relevant L1 memory for the current objective', () => {
 test('rejects L0 promotion that exceeds the total entry budget', () => {
   const directory = fixture();
   try {
-    const item = { ...proposal().items[0], id: 'large-l0-memory', memory_key: 'project.memory.large', tier: 'L0', summary: 'x'.repeat(1100), token_estimate: 275 };
-    assert.throws(() => prepareUpdate(directory, proposal({ items: [item] }), readRegistry(directory)), /initial context exceeds 1200/);
+    const items = ['one', 'two'].map((suffix) => ({
+      ...proposal().items[0], id: `large-l0-${suffix}`, memory_key: `project.memory.${suffix}`,
+      tier: 'L0', summary: 'x'.repeat(750), token_estimate: 188
+    }));
+    assert.throws(() => prepareUpdate(directory, proposal({ items }), readRegistry(directory)), /initial context exceeds 1200/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -171,5 +174,45 @@ test('requires an A1 receipt and completes an applied delta', () => {
     assert.match(readFileSync(resolve(directory, '.codex/memory/project-context.md'), 'utf8'), /project\.memory\.policy/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('applies a mission L2 delta with an automatic receipt and keeps retrieval scoped', () => {
+  const temporary = mkdtempSync(resolve(tmpdir(), 'og-memory-auto-'));
+  const directory = resolve(temporary, 'gouvernance');
+  try {
+    cpSync(root, directory, { recursive: true });
+    writeFileSync(resolve(directory, '.codex/instance.json'), JSON.stringify({ kind: 'workspace', layout: 'gouvernance-v1' }));
+    const delta = proposal({ items: [{
+      ...proposal().items[0], tier: 'L2', kind: 'pointer', source: '../projet/docs/architecture.md#stockage'
+    }] });
+    const file = resolve(temporary, 'proposal.json');
+    writeFileSync(file, JSON.stringify(delta));
+    const args = ['scripts/memory-apply.mjs', '--proposal', file, '--auto-receipt'];
+    const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: 'utf8' }));
+    assert.equal(result.completed, true);
+    const generated = JSON.parse(readFileSync(resolve(directory, result.receipt), 'utf8'));
+    assert.deepEqual(generated.actual_touched_paths, generated.planned_touched_paths);
+    assert.equal(generated.phase, 'completed');
+    const query = { keys: [delta.items[0].memory_key] };
+    assert.match(buildContext(directory, { missionId: delta.mission_id, ...query }).content, /architecture\.md#stockage/);
+    assert.doesNotMatch(buildContext(directory, { missionId: delta.mission_id }).content, /architecture\.md/);
+    assert.doesNotMatch(buildContext(directory, { missionId: 'other-mission', ...query }).content, /architecture\.md/);
+    assert.notEqual(spawnSync(process.execPath, args, { cwd: directory }).status, 0);
+    assert.equal(readRegistry(directory).items.length, 1);
+    const revision = { ...delta, id: 'proposal-revised', items: [{
+      ...delta.items[0], id: 'memory-revised', summary: 'Nouvelle référence de stockage.',
+      source: '../projet/docs/stockage.md', supersedes: delta.items[0].id
+    }] };
+    writeFileSync(file, JSON.stringify(revision));
+    assert.equal(spawnSync(process.execPath, args, { cwd: directory }).status, 0);
+    assert.equal(readRegistry(directory).items[0].status, 'superseded');
+    assert.match(buildContext(directory, { missionId: delta.mission_id, ...query }).content, /stockage\.md/);
+    assert.doesNotMatch(buildContext(directory, { missionId: delta.mission_id, ...query }).content, /architecture\.md/);
+    const malicious = { ...delta, id: 'bad-path', mission_id: '../projet' };
+    writeFileSync(file, JSON.stringify(malicious));
+    assert.match(spawnSync(process.execPath, args, { cwd: directory, encoding: 'utf8' }).stderr, /safe mission identifier/);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
   }
 });
